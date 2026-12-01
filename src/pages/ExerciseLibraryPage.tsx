@@ -2557,13 +2557,14 @@ export default function ExerciseLibraryPage() {
           setIgDialogOpen(open);
         }}
       >
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="flex max-h-[90dvh] min-w-0 flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 px-6 pb-3 pt-6 pr-12">
             <DialogTitle>Importar do Instagram</DialogTitle>
             <DialogDescription>
               Cole a URL de um post ou reel público. Se for carrossel, todos os vídeos serão importados.
             </DialogDescription>
           </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
           {igResult ? (
             // Tela de resultado final (sucesso)
             <div className="py-2 space-y-3">
@@ -2722,8 +2723,9 @@ export default function ExerciseLibraryPage() {
               )}
             </>
           )}
+          </div>
 
-          <DialogFooter>
+          <DialogFooter className="shrink-0 gap-2 border-t border-border px-6 py-3">
             {igResult ? (
               <>
                 <Button
