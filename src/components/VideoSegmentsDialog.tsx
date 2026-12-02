@@ -6,7 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { signMediaUrl } from '@/lib/signedMediaUrl';
+import { signMediaUrl, parsePrivateStorageUrl, toCanonicalStorageUrl } from '@/lib/signedMediaUrl';
 import { trimVideoSegment } from '@/lib/trimVideo';
 
 interface Segment { name: string; start: number | null; end: number | null }
@@ -15,6 +15,8 @@ interface Props {
   exerciseId: string | null;
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  resource?: 'exercise' | 'recipe';
+  onSaved?: (ids: string[]) => Promise<void>;
 }
 
 const fmt = (s: number | null) => {
@@ -29,7 +31,9 @@ const fmt = (s: number | null) => {
  * (início/fim) vira um exercício da biblioteca usando o mesmo arquivo, para
  * o play pausar entre eles e permitir avançar/voltar.
  */
-export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
+export function VideoSegmentsDialog({ exerciseId, open, onOpenChange, resource = 'exercise', onSaved }: Props) {
+  const isRecipe = resource === 'recipe';
+  const itemLabel = isRecipe ? 'receita' : 'exercício';
   const qc = useQueryClient();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [row, setRow] = useState<Record<string, unknown> | null>(null);
@@ -41,17 +45,18 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
 
   useEffect(() => {
     if (!open || !exerciseId) return;
+    setRow(null); setSrc(null); setSegments([]);
     let cancel = false;
     (async () => {
-      const { data } = await supabase.from('exercise_library').select('*').eq('id', exerciseId).maybeSingle();
+      const { data } = await supabase.from(isRecipe ? 'recipes' : 'exercise_library').select('*').eq('id', exerciseId).maybeSingle();
       if (cancel || !data) return;
       setRow(data as Record<string, unknown>);
       setSrc(await signMediaUrl(data.video_url as string));
-      setSegments([{ name: data.name as string, start: data.video_start_seconds ?? 0, end: data.video_end_seconds ?? null }]);
+      setSegments([{ name: data.name as string, start: 'video_start_seconds' in data ? data.video_start_seconds ?? 0 : 0, end: 'video_end_seconds' in data ? data.video_end_seconds ?? null : null }]);
       setActive(0);
     })();
     return () => { cancel = true; };
-  }, [open, exerciseId]);
+  }, [open, exerciseId, isRecipe]);
 
   const now = () => Math.round((videoRef.current?.currentTime ?? 0) * 10) / 10;
   const update = (i: number, patch: Partial<Segment>) =>
@@ -60,7 +65,7 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
   const addSegment = () => {
     // O novo exercício entra no topo da lista, começando onde o anterior terminou.
     setSegments((prev) => [
-      { name: `${(row?.name as string) ?? 'Exercício'} (${prev.length + 1})`, start: prev[0]?.end ?? now(), end: null },
+      { name: `${(row?.name as string) ?? (isRecipe ? 'Receita' : 'Exercício')} (${prev.length + 1})`, start: prev[0]?.end ?? now(), end: null },
       ...prev,
     ]);
     setActive(0);
@@ -79,6 +84,7 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
       if (!s.name.trim()) return toast.error(`Dê um nome ao trecho ${i + 1}`);
       if (s.start === null || s.end === null) return toast.error(`Marque início e fim do trecho ${i + 1}`);
       if (s.end <= s.start) return toast.error(`No trecho ${i + 1}, o fim deve ser depois do início`);
+      if (s.start < 0 || (videoRef.current && s.end > videoRef.current.duration)) return toast.error(`Confira os limites do trecho ${i + 1}`);
     }
     setSaving(true);
     try {
@@ -86,6 +92,46 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
       const res = await fetch(src ?? '');
       if (!res.ok) throw new Error('Falha ao baixar o vídeo original');
       const source = await res.blob();
+      if (isRecipe) {
+        const { data: auth } = await supabase.auth.getUser();
+        const uid = auth.user?.id;
+        if (!uid || row.user_id !== uid) throw new Error('Sessão expirada ou receita indisponível.');
+        const createdIds: string[] = []; const createdPaths: string[] = [];
+        try {
+          for (const [i, segment] of segments.entries()) {
+            if (segment.start === null || segment.end === null) throw new Error('Marque o início e fim de cada receita.');
+            const clip = await trimVideoSegment(source, segment.start, segment.end, {
+              maxLongSide: Math.round(Number(row.video_resolution ?? 720) * 16 / 9),
+              onProgress: (ratio) => setProgress(`Cortando receita ${i + 1} de ${segments.length}… ${Math.round(ratio * 100)}%`),
+            });
+            const path = `${uid}/recipe-clip-${row.id}-${i}-${Date.now()}.webm`;
+            const { error: upload } = await supabase.storage.from('recipe-videos').upload(path, clip, { contentType: 'video/webm' });
+            if (upload) throw upload;
+            createdPaths.push(path);
+            const { data: url } = supabase.storage.from('recipe-videos').getPublicUrl(path);
+            const { data: recipe, error } = await supabase.from('recipes').insert({
+              user_id: uid, name: segment.name.trim().slice(0, 200), source: row.source === 'youtube' ? 'youtube' : 'instagram', source_url: String(row.source_url),
+              video_url: url.publicUrl, category_id: typeof row.category_id === 'string' ? row.category_id : null,
+              ingredients: segments.length === 1 ? String(row.ingredients ?? '') : '', servings: segments.length === 1 ? Number(row.servings ?? 1) : 1,
+              video_resolution: Number(row.video_resolution ?? 720), video_optimized_at: new Date().toISOString(),
+            }).select('id').single();
+            if (error) throw error;
+            createdIds.push(recipe.id);
+          }
+          const { error: remove } = await supabase.from('recipes').delete().eq('id', row.id as string).eq('user_id', uid);
+          if (remove) throw remove;
+        } catch (error) {
+          if (createdIds.length) await supabase.from('recipes').delete().in('id', createdIds).eq('user_id', uid);
+          if (createdPaths.length) await supabase.storage.from('recipe-videos').remove(createdPaths);
+          throw error;
+        }
+        const original = parsePrivateStorageUrl(toCanonicalStorageUrl(row.video_url as string));
+        if (original?.bucket === 'recipe-videos') await supabase.storage.from(original.bucket).remove([original.path]);
+        await qc.invalidateQueries({ queryKey: ['recipes'] });
+        toast.success(`${createdIds.length} receita(s) salvas`);
+        onOpenChange(false); await onSaved?.(createdIds);
+        return;
+      }
       const { data: links } = await supabase
         .from('exercise_library_categories').select('category_id').eq('exercise_id', row.id as string);
       const { data: extras } = await supabase
@@ -157,20 +203,20 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
       <DialogContent className="flex min-w-0 flex-col overflow-hidden p-0 sm:max-w-2xl" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader className="shrink-0 px-6 pt-6">
-          <DialogTitle>Marcar exercícios do vídeo</DialogTitle>
+          <DialogTitle>{isRecipe ? 'Marcar receitas do vídeo' : 'Marcar exercícios do vídeo'}</DialogTitle>
           <DialogDescription>
-            Toque o vídeo e use "Início" e "Fim" para marcar cada exercício. Ao salvar, cada trecho é cortado e vira um vídeo próprio na biblioteca, com análise como os demais. O vídeo completo é substituído pelos cortes. Mantenha esta janela aberta até terminar.
+            {isRecipe ? 'Cada trecho marcado vira uma receita própria. Depois, informe os ingredientes para analisar a nutrição. O vídeo completo é substituído pelos cortes.' : 'Toque o vídeo e use "Início" e "Fim" para marcar cada exercício. Ao salvar, cada trecho é cortado e vira um vídeo próprio na biblioteca, com análise como os demais. O vídeo completo é substituído pelos cortes. Mantenha esta janela aberta até terminar.'}
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
           {!src ? (
             <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
           ) : (
-            <video ref={videoRef} src={src} controls playsInline className="max-h-[40vh] w-full rounded-md bg-black" />
+            <video ref={videoRef} src={src} controls muted playsInline className="max-h-[40vh] w-full rounded-md bg-muted" />
           )}
           <div className="space-y-2">
             <Button variant="outline" className="w-full" onClick={addSegment} disabled={!src}>
-              <Plus className="mr-1 h-4 w-4" /> Adicionar exercício
+              <Plus className="mr-1 h-4 w-4" /> Adicionar {itemLabel}
             </Button>
             {segments.map((s, i) => (
               <div
@@ -207,7 +253,7 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
           {progress && <p className="mr-auto self-center text-sm text-muted-foreground">{progress}</p>}
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
           <Button onClick={save} disabled={saving || !row}>
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : `Salvar ${segments.length} exercício(s)`}
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : `Salvar ${segments.length} ${itemLabel}(s)`}
           </Button>
         </DialogFooter>
       </DialogContent>

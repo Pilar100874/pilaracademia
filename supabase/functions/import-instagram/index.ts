@@ -4,12 +4,15 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { instagramAnalysisOptions } from "./options.ts";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
-};
+const Body = z.object({
+  url: z.string().trim().url().max(500), category_id: z.string().uuid().nullable().optional(),
+  name_prefix: z.string().trim().max(200).optional(), mark_exercises: z.boolean().optional(),
+  destination: z.enum(["exercise", "recipe"]).default("exercise"),
+  quality: z.enum(["360", "480", "720", "1080"]).optional(),
+});
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -159,12 +162,13 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { url, category_id, name_prefix, mark_exercises } = body as {
-      url?: string;
-      category_id?: string | null;
-      name_prefix?: string;
-      mark_exercises?: boolean;
-    };
+    const parsed = Body.safeParse(body);
+    if (!parsed.success) return json(400, { error: "Confira o link, o nome e a categoria do vídeo." });
+    const { url, category_id, name_prefix, mark_exercises, destination, quality } = parsed.data;
+    if (destination === "recipe" && category_id) {
+      const { data: category } = await admin.from("recipe_categories").select("id").eq("id", category_id).eq("user_id", userId).maybeSingle();
+      if (!category) return json(400, { error: "Categoria de receita inválida." });
+    }
 
     if (!url || typeof url !== "string") {
       return json(400, { error: "URL é obrigatória" });
@@ -191,6 +195,7 @@ Deno.serve(async (req) => {
 
     const created: Array<{ id: string; name: string; video_url: string }> = [];
     const errors: string[] = [];
+    const bucket = destination === "recipe" ? "recipe-videos" : "exercise-videos";
 
     for (let i = 0; i < videos.length; i++) {
       const v = videos[i];
@@ -209,7 +214,7 @@ Deno.serve(async (req) => {
 
         const path = `${userId}/instagram-${shortcode}-${i + 1}-${Date.now()}.mp4`;
         const { error: upErr } = await admin.storage
-          .from("exercise-videos")
+          .from(bucket)
           .upload(path, buf, { contentType: "video/mp4", upsert: false });
 
         if (upErr) {
@@ -218,12 +223,24 @@ Deno.serve(async (req) => {
         }
 
         const { data: pub } = admin.storage
-          .from("exercise-videos")
+          .from(bucket)
           .getPublicUrl(path);
 
         const baseName = name_prefix?.trim() || `Instagram ${shortcode}`;
         const exName =
           videos.length > 1 ? `${baseName} (${i + 1})` : baseName;
+
+        if (destination === "recipe") {
+          const { data: recipe, error } = await admin.from("recipes").insert({
+            user_id: userId, name: exName.slice(0, 200), source: "instagram", source_url: url,
+            video_url: pub.publicUrl, category_id: category_id || null, video_resolution: Number(quality ?? '720'),
+          }).select("id,name,video_url").single();
+          if (error) {
+            await admin.storage.from(bucket).remove([path]);
+            errors.push(`Vídeo ${i + 1}: falha ao salvar receita`);
+          } else created.push(recipe);
+          continue;
+        }
 
         const { data: ex, error: insErr } = await admin
           .from("exercise_library")

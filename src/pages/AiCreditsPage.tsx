@@ -16,6 +16,7 @@ const PACKS = [
 ];
 
 const FEATURE_LABELS: Record<string, string> = {
+  'analyze-recipe': 'Vídeo de receita e ingredientes',
   'analyze-food': 'Foto de alimento',
   'analyze-food-text': 'Alimento digitado',
   'read-barcode': 'Código de barras',
@@ -34,6 +35,7 @@ const brl = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'c
 
 // Preço médio por uso (centavos estimados × margem configurada), espelhando AI_FEATURE_COSTS.
 const FEATURE_PRICES: Record<string, number> = {
+  'analyze-recipe': 15,
   'simplify-narrative': 1,
   'analyze-food-text': 2,
   'read-barcode': 2,
@@ -50,6 +52,7 @@ const FEATURE_PRICES: Record<string, number> = {
 
 // O que cada recurso faz e onde encontrá-lo no app.
 const FEATURE_INFO: Record<string, { what: string; where: string; to: string }> = {
+  'analyze-recipe': { what: 'Analisa imagens do vídeo junto dos ingredientes e estima calorias, macros e classificação nutricional por porção.', where: 'Cardápio → Receitas', to: '/menu?tab=recipes' },
   'analyze-food': { what: 'Tira uma foto do prato e a IA identifica os alimentos, calorias e macros.', where: 'Hoje → Adicionar alimento → Foto', to: '/' },
   'analyze-food-text': { what: 'Você digita o que comeu e a IA calcula calorias e macros.', where: 'Hoje → Adicionar alimento → Digitar', to: '/' },
   'read-barcode': { what: 'Lê o código de barras de um produto e preenche a tabela nutricional.', where: 'Hoje → Adicionar alimento → Código de barras', to: '/' },

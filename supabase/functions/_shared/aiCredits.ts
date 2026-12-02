@@ -5,6 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 // Estimated provider cost per call, in BRL centavos.
 export const AI_FEATURE_COSTS: Record<string, number> = {
   "analyze-food": 3,
+  "analyze-recipe": 15,
   "analyze-food-text": 2,
   "read-barcode": 2,
   "simplify-narrative": 1,

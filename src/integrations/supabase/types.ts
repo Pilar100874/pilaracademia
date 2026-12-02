@@ -3224,6 +3224,97 @@ export type Database = {
         }
         Relationships: []
       }
+      recipe_categories: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      recipes: {
+        Row: {
+          analysis_error: string | null
+          analysis_status: string
+          analyzed_at: string | null
+          category_id: string | null
+          created_at: string
+          id: string
+          ingredients: string
+          name: string
+          nutrition: Json | null
+          servings: number
+          source: string
+          source_url: string
+          updated_at: string
+          user_id: string
+          video_optimized_at: string | null
+          video_resolution: number
+          video_url: string
+        }
+        ComputedFields: never
+        Insert: {
+          analysis_error?: string | null
+          analysis_status?: string
+          analyzed_at?: string | null
+          category_id?: string | null
+          created_at?: string
+          id?: string
+          ingredients?: string
+          name: string
+          nutrition?: Json | null
+          servings?: number
+          source: string
+          source_url: string
+          updated_at?: string
+          user_id: string
+          video_optimized_at?: string | null
+          video_resolution?: number
+          video_url: string
+        }
+        Update: {
+          analysis_error?: string | null
+          analysis_status?: string
+          analyzed_at?: string | null
+          category_id?: string | null
+          created_at?: string
+          id?: string
+          ingredients?: string
+          name?: string
+          nutrition?: Json | null
+          servings?: number
+          source?: string
+          source_url?: string
+          updated_at?: string
+          user_id?: string
+          video_optimized_at?: string | null
+          video_resolution?: number
+          video_url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipes_category_id_user_id_fkey"
+            columns: ["category_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "recipe_categories"
+            referencedColumns: ["id", "user_id"]
+          },
+        ]
+      }
       recurring_schedule_weeks: {
         Row: {
           created_at: string

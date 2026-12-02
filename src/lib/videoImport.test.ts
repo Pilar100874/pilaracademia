@@ -15,3 +15,10 @@ test('Instagram preserva categoria e opção de marcação no mesmo formulário'
     url: 'https://www.instagram.com/reel/abc/', name_prefix: 'Treino', category_id: 'nova-categoria', mark_exercises: false,
   } });
 });
+
+test('receitas importadas vão ao destino de receitas sem criar exercícios', () => {
+  for (const source of ['youtube', 'instagram'] as const) {
+    expect(buildVideoImportRequest(source, { ...values, destination: 'recipe' }).body.destination).toBe('recipe');
+    expect(buildVideoImportRequest(source, values).body.destination).toBeUndefined();
+  }
+});

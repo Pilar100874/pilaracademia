@@ -1,0 +1,1 @@
+CREATE INDEX recipes_category_owner_idx ON public.recipes(category_id,user_id);

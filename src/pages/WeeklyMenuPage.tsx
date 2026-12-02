@@ -14,8 +14,12 @@ import { useFoodEntries } from '@/hooks/useFoodEntries';
 import { toast } from 'sonner';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import { useSearchParams } from 'react-router-dom';
+import { RecipesTab } from '@/components/RecipesTab';
 
 export default function WeeklyMenuPage() {
+  const [params, setParams] = useSearchParams();
+  const activeTab = params.get('tab') === 'recipes' ? 'recipes' : 'weekly';
   const { menus, isLoading, generate, remove } = useWeeklyMenus();
   const [generateOpen, setGenerateOpen] = useState(false);
   const [notes, setNotes] = useState('');
@@ -61,16 +65,23 @@ export default function WeeklyMenuPage() {
         <div className="mx-auto max-w-5xl flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <CalendarDays className="h-5 w-5 sm:h-6 sm:w-6 text-primary shrink-0" />
-            <h1 className="text-lg sm:text-xl font-bold break-words line-clamp-2">Cardápio Semanal</h1>
+            <h1 className="text-lg sm:text-xl font-bold break-words line-clamp-2">Cardápio</h1>
           </div>
-          <Button size="sm" onClick={() => setGenerateOpen(true)}>
+          {activeTab === 'weekly' && <Button size="sm" onClick={() => setGenerateOpen(true)}>
             <Sparkles className="h-4 w-4 sm:mr-1" />
             <span className="hidden sm:inline">Gerar com IA</span>
-          </Button>
+          </Button>}
         </div>
       </header>
 
       <main className="mx-auto max-w-5xl p-3 sm:p-4 space-y-4">
+        <Tabs value={activeTab} onValueChange={(value) => { const next = new URLSearchParams(params); if (value === 'recipes') next.set('tab', 'recipes'); else next.delete('tab'); setParams(next); }} className="min-w-0">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="weekly" className="min-w-0"><CalendarDays className="mr-2 h-4 w-4 shrink-0" />Semanal</TabsTrigger>
+            <TabsTrigger value="recipes" className="min-w-0"><Utensils className="mr-2 h-4 w-4 shrink-0" />Receitas</TabsTrigger>
+          </TabsList>
+          <TabsContent value="recipes" className="min-w-0 pt-3"><RecipesTab /></TabsContent>
+          <TabsContent value="weekly" className="min-w-0 pt-3">
         {isLoading ? (
           <ListSkeleton rows={3} />
         ) : menus.length === 0 ? (
@@ -110,6 +121,8 @@ export default function WeeklyMenuPage() {
             ))}
           </div>
         )}
+          </TabsContent>
+        </Tabs>
       </main>
 
       <Dialog open={generateOpen} onOpenChange={setGenerateOpen}>

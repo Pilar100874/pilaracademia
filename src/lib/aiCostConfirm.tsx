@@ -8,12 +8,14 @@ import { Checkbox } from '@/components/ui/checkbox';
 
 // Espelha AI_FEATURE_COSTS (supabase/functions/_shared/aiCredits.ts), em centavos.
 export const AI_FEATURE_BASE_COSTS: Record<string, number> = {
+  'analyze-recipe': 15,
   'analyze-food': 3, 'analyze-food-text': 2, 'read-barcode': 2, 'simplify-narrative': 1,
   'adjust-macros': 2, 'analyze-workout-form': 5, 'analyze-bioimpedance': 8, 'extract-blood-exam': 8,
   'analyze-exercise-video': 15, 'compose-workout-from-text': 10, 'generate-daily-menu': 5, 'generate-weekly-menu': 10,
 };
 
 const LABELS: Record<string, string> = {
+  'analyze-recipe': 'Analisar vídeo e ingredientes da receita',
   'analyze-food': 'Analisar foto do alimento', 'analyze-food-text': 'Analisar alimento digitado',
   'read-barcode': 'Ler código de barras', 'simplify-narrative': 'Explicar de forma simples',
   'adjust-macros': 'Ajustar macros', 'analyze-workout-form': 'Analisar execução do exercício',

@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
  * d'identifiants stables, et l'affichage/la lecture passent par des URLs
  * signées temporaires générées à la volée.
  */
-const PRIVATE_BUCKETS = ['exercise-videos', 'workout-images', 'body-analysis-reports', 'product-images'] as const;
+const PRIVATE_BUCKETS = ['exercise-videos', 'recipe-videos', 'workout-images', 'body-analysis-reports', 'product-images'] as const;
 const PUBLIC_PREFIX = '/storage/v1/object/public/';
 const SIGN_PREFIX = '/storage/v1/object/sign/';
 const SIGN_TTL_SECONDS = 3600;

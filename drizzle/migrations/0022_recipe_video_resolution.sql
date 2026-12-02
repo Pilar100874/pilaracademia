@@ -1,0 +1,1 @@
+ALTER TABLE public.recipes ADD COLUMN video_resolution integer NOT NULL DEFAULT 720 CHECK (video_resolution IN (360,480,720,1080));

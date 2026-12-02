@@ -19,6 +19,7 @@ const Body = z.object({
   category_id: z.string().uuid().nullable().optional(),
   name: z.string().trim().max(200).optional(),
   quality: z.enum(["360", "480", "720", "1080"]).optional(),
+  destination: z.enum(["exercise", "recipe"]).default("exercise"),
 });
 
 function extractVideoId(url: string): string | null {
@@ -47,12 +48,16 @@ Deno.serve(async (req) => {
 
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json(400, { error: parsed.error.flatten().fieldErrors });
-    const { url, category_id, name, quality } = parsed.data;
+    const { url, category_id, name, quality, destination } = parsed.data;
 
     const videoId = extractVideoId(url);
     if (!videoId) return json(400, { error: "Link do YouTube inválido." });
 
     const admin = createClient(supabaseUrl, serviceKey);
+    if (destination === "recipe" && category_id) {
+      const { data: category } = await admin.from("recipe_categories").select("id").eq("id", category_id).eq("user_id", userId).maybeSingle();
+      if (!category) return json(400, { error: "Categoria de receita inválida." });
+    }
     const { data: settings } = await admin
       .from("user_settings").select("rapidapi_key").eq("user_id", userId).maybeSingle();
     const rapidKey = (settings?.rapidapi_key as string | null)?.trim() || Deno.env.get("RAPIDAPI_KEY");
@@ -93,12 +98,13 @@ Deno.serve(async (req) => {
     const buf = new Uint8Array(await vRes.arrayBuffer());
     if (buf.byteLength < 1024) return json(502, { error: "Vídeo vazio." });
 
+    const bucket = destination === "recipe" ? "recipe-videos" : "exercise-videos";
     const path = `${userId}/youtube-${videoId}-${Date.now()}.mp4`;
     const blob = new Blob([buf], { type: "video/mp4" });
     let upErr: { message: string } | null = null;
     for (let attempt = 1; attempt <= 4; attempt++) {
       const { error } = await admin.storage
-        .from("exercise-videos")
+        .from(bucket)
         .upload(path, blob, { contentType: "video/mp4", upsert: true });
       upErr = error;
       if (!error) break;
@@ -111,7 +117,19 @@ Deno.serve(async (req) => {
         details: upErr.message,
       });
     }
-    const { data: pub } = admin.storage.from("exercise-videos").getPublicUrl(path);
+    const { data: pub } = admin.storage.from(bucket).getPublicUrl(path);
+
+    if (destination === "recipe") {
+      const { data: recipe, error } = await admin.from("recipes").insert({
+        user_id: userId, name: (name || title).slice(0, 200), source: "youtube", source_url: url,
+        video_url: pub.publicUrl, category_id: category_id || null, video_resolution: Number(quality ?? '720'),
+      }).select("id,name,video_url").single();
+      if (error) {
+        await admin.storage.from(bucket).remove([path]);
+        return json(500, { error: "Não foi possível salvar a receita." });
+      }
+      return json(200, { success: true, ...recipe });
+    }
 
     const { data: ex, error: insErr } = await admin
       .from("exercise_library")

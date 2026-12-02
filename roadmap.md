@@ -1,5 +1,9 @@
 # Roadmap
 
+- [x] Criar Receitas no Cardápio, com importação Instagram/YouTube, categorias, ingredientes e vídeos.
+- [x] Analisar vídeos e ingredientes com IA e exibir classificação nutricional abaixo do vídeo.
+- [x] Verificar gravação, análise, permissões e telas de receitas em celular/tablet (fluxo real Instagram; download real YouTube não exercitado).
+
 - [x] Unificar importação YouTube/Instagram com criação de categoria e equipamentos extras; verificar celular/tablet.
 
 - [x] Revisar totais importados do Samsung Health e incluir distância e duração de atividade, com confirmação e histórico (validação no aparelho requer novo APK).
