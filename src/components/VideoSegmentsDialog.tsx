@@ -58,10 +58,12 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
     setSegments((prev) => prev.map((s, k) => (k === i ? { ...s, ...patch } : s)));
 
   const addSegment = () => {
-    const last = segments[segments.length - 1];
-    const start = last?.end ?? now();
-    setSegments((prev) => [...prev, { name: `${(row?.name as string) ?? 'Exercício'} (${prev.length + 1})`, start, end: null }]);
-    setActive(segments.length);
+    // O novo exercício entra no topo da lista, começando onde o anterior terminou.
+    setSegments((prev) => [
+      { name: `${(row?.name as string) ?? 'Exercício'} (${prev.length + 1})`, start: prev[0]?.end ?? now(), end: null },
+      ...prev,
+    ]);
+    setActive(0);
   };
 
   const preview = (s: Segment) => {
@@ -158,6 +160,9 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
             <video ref={videoRef} src={src} controls playsInline className="max-h-[40vh] w-full rounded-md bg-black" />
           )}
           <div className="space-y-2">
+            <Button variant="outline" className="w-full" onClick={addSegment} disabled={!src}>
+              <Plus className="mr-1 h-4 w-4" /> Adicionar exercício
+            </Button>
             {segments.map((s, i) => (
               <div
                 key={i}
@@ -187,9 +192,6 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
                 </div>
               </div>
             ))}
-            <Button variant="outline" className="w-full" onClick={addSegment} disabled={!src}>
-              <Plus className="mr-1 h-4 w-4" /> Adicionar exercício
-            </Button>
           </div>
         </div>
         <DialogFooter className="shrink-0 gap-2 border-t border-border px-6 py-4">
