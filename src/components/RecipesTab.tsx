@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { LazyVideoPreview } from '@/components/LazyVideoPreview';
 import { RecipeImportDialog } from '@/components/RecipeImportDialog';
 import { RecipeEditorDialog } from '@/components/RecipeEditorDialog';
+import { RecipeViewerDialog } from '@/components/RecipeViewerDialog';
 import { RecipeNutritionDisplay, readRecipeNutrition } from '@/components/RecipeNutritionDisplay';
 import { VideoSegmentsDialog } from '@/components/VideoSegmentsDialog';
 import { useRecipes, type Recipe, type RecipeCategory } from '@/hooks/useRecipes';
@@ -21,11 +22,13 @@ export function RecipesTab() {
   const library = useRecipes();
   const [importOpen, setImportOpen] = useState(false); const [importKey, setImportKey] = useState(0);
   const [editingId, setEditingId] = useState<string | null>(null); const [cutId, setCutId] = useState<string | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Recipe | null>(null); const [categoryDelete, setCategoryDelete] = useState<RecipeCategory | null>(null);
   const [categoriesOpen, setCategoriesOpen] = useState(false); const [categoryName, setCategoryName] = useState(''); const [categoryBusy, setCategoryBusy] = useState(false);
   const [search, setSearch] = useState(''); const [category, setCategory] = useState('__all__');
   const openImport = () => { setImportKey((value) => value + 1); setImportOpen(true); };
   const editing = library.recipes.find((recipe) => recipe.id === editingId);
+  const viewing = library.recipes.find((recipe) => recipe.id === viewingId);
   const filtered = library.recipes.filter((recipe) => (category === '__all__' || (category === '__none__' ? !recipe.category_id : recipe.category_id === category)) && `${recipe.name} ${recipe.ingredients}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')));
   const addCategory = async () => {
     if (!categoryName.trim()) return;
@@ -51,7 +54,7 @@ export function RecipesTab() {
           const nutrition = readRecipeNutrition(recipe.nutrition);
           const categoryLabel = library.categories.find((item) => item.id === recipe.category_id)?.name;
           return <article key={recipe.id} className="group flex min-w-0 flex-col overflow-hidden rounded-md border border-border bg-card transition-colors">
-            <Button variant="ghost" className="relative flex h-48 w-full shrink-0 items-center justify-center overflow-hidden rounded-none bg-muted/40 p-2 sm:h-52 sm:p-3 lg:h-56" aria-label={`Abrir receita ${recipe.name}`} onClick={() => setEditingId(recipe.id)}>
+            <Button variant="ghost" className="relative flex h-48 w-full shrink-0 items-center justify-center overflow-hidden rounded-none bg-muted/40 p-2 sm:h-52 sm:p-3 lg:h-56" aria-label={`Abrir receita ${recipe.name}`} onClick={() => setViewingId(recipe.id)}>
               <LazyVideoPreview videoType="upload" videoUrl={recipe.video_url} objectFit="contain" className="h-full w-full" />
             </Button>
             <div className="flex min-w-0 flex-1 flex-col gap-2 p-2.5">
@@ -73,6 +76,7 @@ export function RecipesTab() {
       </div>}
     <RecipeImportDialog key={importKey} open={importOpen} onOpenChange={setImportOpen} categories={library.categories} createCategory={library.createCategory} onImported={async (id, cut) => { await library.refresh(); if (cut) setCutId(id); else setEditingId(id); }} />
     {editing && <RecipeEditorDialog key={editing.id} recipe={editing} categories={library.categories} onClose={() => setEditingId(null)} onSaved={library.refresh} />}
+    {viewing && <RecipeViewerDialog key={viewing.id} recipe={viewing} onClose={() => setViewingId(null)} />}
     <VideoSegmentsDialog resource="recipe" exerciseId={cutId} open={!!cutId} onOpenChange={(open) => !open && setCutId(null)} onSaved={async (ids) => { await library.refresh(); if (ids[0]) setEditingId(ids[0]); }} />
     <Dialog open={categoriesOpen} onOpenChange={setCategoriesOpen}><DialogContent className="flex min-w-0 flex-col overflow-hidden p-0" onOpenAutoFocus={(event) => event.preventDefault()}><DialogHeader className="shrink-0 px-6 pt-6 pr-12"><DialogTitle>Categorias de receitas</DialogTitle></DialogHeader><div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4"><div className="space-y-2"><Label htmlFor="recipe-category-new">Nova categoria</Label><div className="flex min-w-0 gap-2"><Input id="recipe-category-new" value={categoryName} onChange={(event) => setCategoryName(event.target.value)} maxLength={120} placeholder="Ex.: Sobremesas" disabled={categoryBusy} /><Button size="icon" title="Criar categoria" onClick={addCategory} disabled={!categoryName.trim() || categoryBusy}><FolderPlus className="h-4 w-4" /></Button></div></div>{library.categories.map((item) => <div key={item.id} className="flex min-w-0 items-center justify-between gap-2 border-b border-border py-2"><span className="min-w-0 break-words text-sm">{item.name}</span><Button size="icon" variant="ghost" title={`Excluir categoria ${item.name}`} onClick={() => { setCategoriesOpen(false); setCategoryDelete(item); }}><Trash2 className="h-4 w-4" /></Button></div>)}</div><DialogFooter className="shrink-0 border-t border-border px-6 py-3"><Button variant="outline" onClick={() => setCategoriesOpen(false)}>Fechar</Button></DialogFooter></DialogContent></Dialog>
     <ConfirmDeleteDialog open={!!deleting} onOpenChange={(open) => !open && setDeleting(null)} title="Excluir receita?" description="O vídeo, os ingredientes e a análise desta receita serão removidos." onConfirm={async () => { if (!deleting) return; try { await library.deleteRecipe(deleting); setDeleting(null); toast.success('Receita excluída'); } catch { toast.error('Não foi possível excluir a receita.'); } }} />
