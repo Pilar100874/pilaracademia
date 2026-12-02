@@ -29,3 +29,4 @@
 
 - Recipe videos and categories are owner-scoped in `recipes`/`recipe_categories` with a private `recipe-videos` bucket; downloader functions accept an explicit recipe destination without inserting exercise rows, and the shared segment editor creates separate recipe clips. Why: culinary content must not enter exercise analysis or shared exercise libraries.
 - Recipe analysis uses bounded video frames plus saved ingredients through the server Gateway SDK after credit confirmation/charging; total nutrients are validated and divided by the saved serving count, and stale analyses cannot overwrite changed ingredients/video. Why: nutritional estimates must combine both inputs and remain consistent with the saved recipe.
+- Recipe preparation instructions are stored on the recipe row and retained when making a single replacement clip, like ingredients. Why: editing or trimming must not lose the user's cooking instructions.

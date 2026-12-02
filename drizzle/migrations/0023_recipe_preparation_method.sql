@@ -1,0 +1,2 @@
+ALTER TABLE public.recipes ADD COLUMN IF NOT EXISTS preparation_method text NOT NULL DEFAULT '';
+COMMENT ON COLUMN public.recipes.preparation_method IS 'Optional user-written preparation instructions for the recipe.';

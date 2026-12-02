@@ -113,6 +113,7 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange, resource =
               user_id: uid, name: segment.name.trim().slice(0, 200), source: row.source === 'youtube' ? 'youtube' : 'instagram', source_url: String(row.source_url),
               video_url: url.publicUrl, category_id: typeof row.category_id === 'string' ? row.category_id : null,
               ingredients: segments.length === 1 ? String(row.ingredients ?? '') : '', servings: segments.length === 1 ? Number(row.servings ?? 1) : 1,
+              preparation_method: segments.length === 1 ? String(row.preparation_method ?? '') : '',
               video_resolution: Number(row.video_resolution ?? 720), video_optimized_at: new Date().toISOString(),
             }).select('id').single();
             if (error) throw error;

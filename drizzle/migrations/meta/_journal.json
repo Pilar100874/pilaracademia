@@ -162,6 +162,13 @@
       "when": 1796226998363,
       "tag": "0022_recipe_video_resolution",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796228454588,
+      "tag": "0023_recipe_preparation_method",
+      "breakpoints": true
     }
   ]
 }

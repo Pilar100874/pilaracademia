@@ -21,6 +21,7 @@ export function RecipeEditorDialog({ recipe, categories, onClose, onSaved }: Pro
   const { user } = useAuth();
   const video = useRef<HTMLVideoElement>(null);
   const [name, setName] = useState(recipe.name); const [ingredients, setIngredients] = useState(recipe.ingredients);
+  const [preparation, setPreparation] = useState(recipe.preparation_method ?? '');
   const [servings, setServings] = useState(String(recipe.servings)); const [category, setCategory] = useState(recipe.category_id ?? NONE);
   const [nutrition, setNutrition] = useState(readRecipeNutrition(recipe.nutrition)); const [whole, setWhole] = useState(false);
   const [busy, setBusy] = useState(false); const [stage, setStage] = useState(''); const [error, setError] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export function RecipeEditorDialog({ recipe, categories, onClose, onSaved }: Pro
       setStage('Salvando ingredientes…');
       const changed = ingredients.trim() !== recipe.ingredients || count !== recipe.servings;
       const { error: saveError } = await supabase.from('recipes').update({
-        name: name.trim(), ingredients: ingredients.trim(), servings: count, category_id: category === NONE ? null : category,
+        name: name.trim(), ingredients: ingredients.trim(), preparation_method: preparation.trim(), servings: count, category_id: category === NONE ? null : category,
         ...(changed ? { nutrition: null, analyzed_at: null, analysis_status: 'pending' } : {}),
       }).eq('id', recipe.id).eq('user_id', user.id);
       if (saveError) throw saveError;
@@ -92,6 +93,7 @@ export function RecipeEditorDialog({ recipe, categories, onClose, onSaved }: Pro
           <div className="space-y-2"><Label htmlFor="recipe-servings">Quantidade de porções</Label><Input id="recipe-servings" inputMode="numeric" value={servings} onChange={(event) => setServings(event.target.value.replace(/\D/g, '').slice(0, 3))} disabled={busy} /></div>
         </div>
         <div className="space-y-2"><Label htmlFor="recipe-ingredients">Ingredientes e quantidades</Label><Textarea id="recipe-ingredients" value={ingredients} onChange={(event) => setIngredients(event.target.value)} maxLength={12000} rows={6} disabled={busy} placeholder={'Ex.:\n2 ovos\n1 banana (100 g)\n30 g de aveia\n1 colher de chá de óleo'} /></div>
+        <div className="space-y-2"><Label htmlFor="recipe-preparation">Modo de preparo</Label><Textarea id="recipe-preparation" value={preparation} onChange={(event) => setPreparation(event.target.value)} rows={6} disabled={busy} placeholder={'Ex.:\n1. Amasse a banana e misture com os ovos e a aveia.\n2. Aqueça uma frigideira untada.\n3. Doure a massa dos dois lados.'} /></div>
         {error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
       </div>
       <DialogFooter className="shrink-0 flex-wrap gap-2 border-t border-border px-6 py-3">

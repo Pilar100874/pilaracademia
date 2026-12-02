@@ -3257,6 +3257,7 @@ export type Database = {
           ingredients: string
           name: string
           nutrition: Json | null
+          preparation_method: string
           servings: number
           source: string
           source_url: string
@@ -3277,6 +3278,7 @@ export type Database = {
           ingredients?: string
           name: string
           nutrition?: Json | null
+          preparation_method?: string
           servings?: number
           source: string
           source_url: string
@@ -3296,6 +3298,7 @@ export type Database = {
           ingredients?: string
           name?: string
           nutrition?: Json | null
+          preparation_method?: string
           servings?: number
           source?: string
           source_url?: string
