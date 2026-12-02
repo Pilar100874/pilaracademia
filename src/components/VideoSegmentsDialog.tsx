@@ -89,7 +89,7 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange, resource =
     setSaving(true);
     try {
       // Baixa o vídeo original uma vez
-      const res = await fetch(src ?? '');
+      const res = await fetch(src ?? '', { cache: 'no-store' });
       if (!res.ok) throw new Error('Falha ao baixar o vídeo original');
       const source = await res.blob();
       if (isRecipe) {

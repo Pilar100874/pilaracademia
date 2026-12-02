@@ -43,12 +43,20 @@ export function RecipeEditorDialog({ recipe, categories, onClose, onSaved }: Pro
       let mediaUrl = src;
       if (!optimized) {
         setStage('Preparando vídeo sem áudio…');
-        const signed = await signMediaUrl(toCanonicalStorageUrl(src));
-        if (!signed) throw new Error('Vídeo indisponível.');
-        const response = await fetch(signed); if (!response.ok) throw new Error('Não foi possível baixar o vídeo.');
+        // Baixa pelo endpoint autenticado do storage: o mesmo link assinado já carregado pelo <video> pode vir do cache sem CORS e gerar "Failed to fetch".
+        const source = parsePrivateStorageUrl(toCanonicalStorageUrl(src));
+        let original: Blob | null = null;
+        if (source) { const { data: file } = await supabase.storage.from(source.bucket).download(source.path); original = file; }
+        if (!original) {
+          const signed = await signMediaUrl(toCanonicalStorageUrl(src));
+          if (!signed) throw new Error('Vídeo indisponível.');
+          const response = await fetch(signed, { cache: 'no-store' }).catch(() => null);
+          if (!response?.ok) throw new Error('Não foi possível baixar o vídeo. Tente novamente.');
+          original = await response.blob();
+        }
         const duration = video.current?.duration;
         if (!duration || !Number.isFinite(duration)) throw new Error('Aguarde o vídeo carregar antes de salvar.');
-        const clip = await trimVideoSegment(await response.blob(), 0, duration, {
+        const clip = await trimVideoSegment(original, 0, duration, {
           maxLongSide: Math.round(recipe.video_resolution * 16 / 9),
           onProgress: (ratio) => setStage(`Preparando vídeo sem áudio… ${Math.round(ratio * 100)}%`),
         });
