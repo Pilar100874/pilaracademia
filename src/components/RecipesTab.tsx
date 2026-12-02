@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Film, FolderPlus, Search, Trash2, Pencil, Scissors, Utensils, Tag } from 'lucide-react';
+import { Film, FolderPlus, Search, Trash2, Pencil, Scissors, Utensils, Tag, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -54,9 +54,9 @@ export function RecipesTab() {
           const nutrition = readRecipeNutrition(recipe.nutrition);
           const categoryLabel = library.categories.find((item) => item.id === recipe.category_id)?.name;
           return <article key={recipe.id} className="group flex min-w-0 flex-col overflow-hidden rounded-md border border-border bg-card transition-colors">
-            <Button variant="ghost" className="relative flex h-48 w-full shrink-0 items-center justify-center overflow-hidden rounded-none bg-muted/40 p-2 sm:h-52 sm:p-3 lg:h-56" aria-label={`Abrir receita ${recipe.name}`} onClick={() => setViewingId(recipe.id)}>
-              <LazyVideoPreview videoType="upload" videoUrl={recipe.video_url} objectFit="contain" className="h-full w-full" />
-            </Button>
+            <div className="relative flex h-48 w-full shrink-0 items-center justify-center overflow-hidden bg-muted/40 p-2 sm:h-52 sm:p-3 lg:h-56">
+              <LazyVideoPreview videoType="upload" videoUrl={recipe.video_url} objectFit="contain" className="pointer-events-none h-full w-full" />
+            </div>
             <div className="flex min-w-0 flex-1 flex-col gap-2 p-2.5">
               <div className="flex min-w-0 items-start gap-2">
                 <div className="min-w-0 flex-1 space-y-1">
@@ -64,6 +64,7 @@ export function RecipesTab() {
                   <div className="flex flex-wrap gap-1"><Badge variant="outline" className="px-1.5 py-0.5 text-[10px]">{recipe.source === 'youtube' ? 'YouTube' : 'Instagram'}</Badge>{categoryLabel && <Badge variant="secondary" className="max-w-full whitespace-normal px-1.5 py-0.5 text-[10px]">{categoryLabel}</Badge>}</div>
                 </div>
                 <div className="-mr-1 -mt-1 flex shrink-0 flex-col">
+                  <Button size="icon" className="mb-1 h-9 w-9 rounded-full" title="Reproduzir receita" aria-label={`Reproduzir receita ${recipe.name}`} onClick={() => setViewingId(recipe.id)}><Play className="h-4 w-4 fill-current" /></Button>
                   <Button size="icon" variant="ghost" className="h-8 w-8" title="Marcar receitas do vídeo (início e fim)" onClick={() => setCutId(recipe.id)} disabled={recipe.analysis_status === 'analyzing'}><Scissors className="h-4 w-4" /></Button>
                   <Button size="icon" variant="ghost" className="h-8 w-8" title="Editar receita e ingredientes" onClick={() => setEditingId(recipe.id)}><Pencil className="h-3.5 w-3.5" /></Button>
                   <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" title="Excluir receita" onClick={() => setDeleting(recipe)} disabled={recipe.analysis_status === 'analyzing'}><Trash2 className="h-3.5 w-3.5" /></Button>
