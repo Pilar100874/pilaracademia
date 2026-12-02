@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { RefreshCw, Loader2, CheckCircle2 } from "lucide-react";
+import { RefreshCw, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { applyServiceWorkerUpdate } from "@/lib/serviceWorkerUpdate";
 
 /**
  * Botão "Verificar atualização" — força um check no service worker.
@@ -15,7 +16,6 @@ export function CheckUpdateButton() {
     setBusy(true);
     try {
       if (!("serviceWorker" in navigator)) {
-        // Sem SW: hard reload contornando cache do navegador
         toast.success("Recarregando para buscar a versão mais recente…");
         setTimeout(() => window.location.reload(), 600);
         return;
@@ -24,40 +24,43 @@ export function CheckUpdateButton() {
       const reg = await navigator.serviceWorker.getRegistration();
 
       if (!reg) {
-        // Não está rodando como PWA com SW ativo — apenas recarrega
         toast.success("Recarregando…");
         setTimeout(() => window.location.reload(), 600);
         return;
       }
 
-      // Pede ao SW para checar nova versão no servidor
+      // Pede ao SW para checar nova versão no servidor.
       await reg.update().catch(() => {});
 
-      // Se já tinha um worker esperando OU se o update achou um novo, aplica
-      const waiting = reg.waiting || (reg.installing && reg.installing);
+      const applyWaitingUpdate = async () => {
+        toast.success("Nova versão encontrada — atualizando…");
+        await applyServiceWorkerUpdate({
+          registration: reg,
+          serviceWorker: navigator.serviceWorker,
+          cacheStorage: window.caches,
+          reload: () => window.location.reload(),
+        });
+      };
 
       if (reg.waiting) {
-        toast.success("Nova versão encontrada — atualizando…");
-        reg.waiting.postMessage({ type: "SKIP_WAITING" });
-        // O listener de controllerchange no UpdatePrompt fará o reload
+        await applyWaitingUpdate();
         return;
       }
 
-      // Pequena espera para o "installing" virar "waiting"
+      // Pequena espera para o "installing" virar "waiting".
       if (reg.installing) {
         const installing = reg.installing;
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, 4000);
           installing.addEventListener("statechange", () => {
-            if (installing.state === "installed") {
+            if (installing.state === "installed" || installing.state === "redundant") {
               clearTimeout(timer);
               resolve();
             }
           });
         });
         if (reg.waiting) {
-          toast.success("Nova versão encontrada — atualizando…");
-          (reg.waiting as ServiceWorker).postMessage({ type: "SKIP_WAITING" });
+          await applyWaitingUpdate();
           return;
         }
       }
