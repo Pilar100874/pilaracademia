@@ -1353,6 +1353,7 @@ export type Database = {
           mobility_analysis: Json | null
           name: string
           skill_level_id: string | null
+          skip_ai_analysis: boolean
           updated_at: string
           user_id: string
           video_end_seconds: number | null
@@ -1380,6 +1381,7 @@ export type Database = {
           mobility_analysis?: Json | null
           name: string
           skill_level_id?: string | null
+          skip_ai_analysis?: boolean
           updated_at?: string
           user_id: string
           video_end_seconds?: number | null
@@ -1406,6 +1408,7 @@ export type Database = {
           mobility_analysis?: Json | null
           name?: string
           skill_level_id?: string | null
+          skip_ai_analysis?: boolean
           updated_at?: string
           user_id?: string
           video_end_seconds?: number | null

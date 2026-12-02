@@ -1,0 +1,126 @@
+// Importa um vídeo do YouTube (ou Short) para a biblioteca de exercícios.
+// Baixa o MP4 via RapidAPI ("YouTube Video & Audio Downloader API") e salva
+// no storage. Não faz análise por IA (skip_ai_analysis = true); o app só
+// ajusta a resolução depois, em segundo plano.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
+
+const HOST = "youtube-video-audio-downloader-api2.p.rapidapi.com";
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+const Body = z.object({
+  url: z.string().trim().min(5).max(500),
+  category_id: z.string().uuid().nullable().optional(),
+  name: z.string().trim().max(200).optional(),
+  quality: z.enum(["360", "480", "720", "1080"]).optional(),
+});
+
+function extractVideoId(url: string): string | null {
+  const m = url.match(
+    /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/,
+  );
+  return m ? m[1] : null;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  try {
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) return json(401, { error: "Não autenticado" });
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const rapidKey = Deno.env.get("RAPIDAPI_KEY");
+    if (!rapidKey) return json(500, { error: "Chave do RapidAPI não configurada." });
+
+    const userClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const { data: userData, error: userErr } = await userClient.auth.getUser();
+    if (userErr || !userData.user) return json(401, { error: "Sessão inválida" });
+    const userId = userData.user.id;
+
+    const parsed = Body.safeParse(await req.json().catch(() => ({})));
+    if (!parsed.success) return json(400, { error: parsed.error.flatten().fieldErrors });
+    const { url, category_id, name, quality } = parsed.data;
+
+    const videoId = extractVideoId(url);
+    if (!videoId) return json(400, { error: "Link do YouTube inválido." });
+
+    const admin = createClient(supabaseUrl, serviceKey);
+    const { data: roleRows } = await admin.from("user_roles").select("role").eq("user_id", userId);
+    const isMaster = (roleRows ?? []).some((r: { role: string }) => r.role === "master_admin");
+
+    // 1) Pede o link direto do MP4
+    const apiUrl = `https://${HOST}/YouTube?url=${
+      encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)
+    }&farmat=${quality ?? "720"}`;
+    const apiRes = await fetch(apiUrl, {
+      headers: { "x-rapidapi-key": rapidKey, "x-rapidapi-host": HOST },
+    });
+    if (!apiRes.ok) {
+      const txt = await apiRes.text().catch(() => "");
+      console.error(`RapidAPI [${apiRes.status}]: ${txt}`);
+      const friendly = apiRes.status === 403 || apiRes.status === 401
+        ? "Chave do RapidAPI inválida ou sem assinatura do serviço de download do YouTube."
+        : apiRes.status === 429
+        ? "Limite do plano gratuito do RapidAPI atingido. Tente mais tarde."
+        : `Serviço do YouTube respondeu ${apiRes.status}.`;
+      return json(502, { error: friendly, details: txt.slice(0, 300) });
+    }
+    const info = await apiRes.json().catch(() => null) as Record<string, unknown> | null;
+    const fileUrl = (info?.url ?? info?.link ?? info?.download_url) as string | undefined;
+    if (!fileUrl || typeof fileUrl !== "string") {
+      console.error("RapidAPI resposta sem url:", JSON.stringify(info).slice(0, 500));
+      return json(502, { error: "Não foi possível obter o vídeo. Verifique se ele é público." });
+    }
+    const title = (typeof info?.title === "string" && info.title) || `YouTube ${videoId}`;
+
+    // 2) Baixa e salva no storage
+    const vRes = await fetch(fileUrl);
+    if (!vRes.ok) return json(502, { error: `Falha ao baixar o vídeo (${vRes.status}).` });
+    const buf = new Uint8Array(await vRes.arrayBuffer());
+    if (buf.byteLength < 1024) return json(502, { error: "Vídeo vazio." });
+
+    const path = `${userId}/youtube-${videoId}-${Date.now()}.mp4`;
+    const { error: upErr } = await admin.storage
+      .from("exercise-videos")
+      .upload(path, buf, { contentType: "video/mp4", upsert: false });
+    if (upErr) return json(500, { error: `Falha ao salvar: ${upErr.message}` });
+    const { data: pub } = admin.storage.from("exercise-videos").getPublicUrl(path);
+
+    const { data: ex, error: insErr } = await admin
+      .from("exercise_library")
+      .insert({
+        user_id: userId,
+        name: (name && name.length > 0 ? name : title).slice(0, 200),
+        image_urls: [],
+        default_sets: 3,
+        default_reps: 12,
+        video_type: "upload",
+        video_url: pub.publicUrl,
+        category_id: category_id || null,
+        is_global: isMaster,
+        clinic_id: null,
+        skip_ai_analysis: true,
+      })
+      .select("id, name")
+      .single();
+    if (insErr) return json(500, { error: insErr.message });
+
+    if (category_id) {
+      await admin.from("exercise_library_categories").insert({ exercise_id: ex.id, category_id });
+    }
+    return json(200, { success: true, id: ex.id, name: ex.name });
+  } catch (e) {
+    console.error("import-youtube error:", e);
+    return json(500, { error: (e as Error).message });
+  }
+});

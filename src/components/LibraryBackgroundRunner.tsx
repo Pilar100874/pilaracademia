@@ -79,6 +79,7 @@ export function LibraryBackgroundRunner() {
           !!ex.video_url &&
           !!ex.video_type &&
           ex.video_type !== 'instagram' &&
+          !(ex as { skip_ai_analysis?: boolean }).skip_ai_analysis &&
           !aiA.has(ex.id),
       ) ||
       processableExercises.some(
@@ -147,6 +148,7 @@ export function LibraryBackgroundRunner() {
               !!ex.video_url &&
               !!ex.video_type &&
               ex.video_type !== 'instagram' &&
+          !(ex as { skip_ai_analysis?: boolean }).skip_ai_analysis &&
               !aiAttempts.has(ex.id),
           )
         : [];
@@ -321,7 +323,7 @@ export function LibraryBackgroundRunner() {
       const aiQueueFinal = allowed
         ? aiAfterOptQueue
             .map((ex) => fresh2.find((e) => e.id === ex.id) ?? ex)
-            .filter((ex) => !!ex.video_url && !!ex.video_type && ex.video_type !== 'instagram')
+            .filter((ex) => !!ex.video_url && !!ex.video_type && ex.video_type !== 'instagram' && !(ex as { skip_ai_analysis?: boolean }).skip_ai_analysis)
         : [];
 
       for (const ex of aiQueueFinal) {

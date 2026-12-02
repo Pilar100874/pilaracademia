@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/select';
 import { useExerciseLibrary, LibraryExercise } from '@/hooks/useExerciseLibrary';
 import { useExerciseCategories } from '@/hooks/useExerciseCategories';
+import { YoutubeImportDialog } from '@/components/YoutubeImportDialog';
 // useBodyAnalysisAutorun foi movido para <LibraryBackgroundRunner /> global.
 import { ClassificationBadges } from '@/components/ClassificationBadges';
 import {
@@ -1567,6 +1568,10 @@ export default function ExerciseLibraryPage() {
                 <Instagram className="h-4 w-4 mr-1" />
                 Instagram
               </Button>
+              <YoutubeImportDialog
+                categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+                defaultCategoryId={filterCategory !== ALL_CATEGORIES && filterCategory !== NO_CATEGORY ? filterCategory : null}
+              />
               <Button onClick={() => {
                 setEditingExercise(null);
                 setDialogOpen(true);

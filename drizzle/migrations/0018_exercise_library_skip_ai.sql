@@ -1,0 +1,1 @@
+ALTER TABLE public.exercise_library ADD COLUMN IF NOT EXISTS skip_ai_analysis boolean NOT NULL DEFAULT false;
