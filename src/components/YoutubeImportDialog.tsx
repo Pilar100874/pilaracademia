@@ -64,6 +64,7 @@ export function YoutubeImportDialog({ categories, defaultCategoryId }: Props) {
       await qc.invalidateQueries({ queryKey: ['exercise-library'] });
       setDone(data?.name ?? 'Vídeo');
       setDoneId(data?.id ?? null);
+      if (data?.id) setSegOpen(true);
       toast.success('Vídeo do YouTube importado');
     } finally {
       setBusy(false);
@@ -82,7 +83,7 @@ export function YoutubeImportDialog({ categories, defaultCategoryId }: Props) {
           <DialogHeader className="shrink-0 px-6 pt-6">
             <DialogTitle>Importar do YouTube</DialogTitle>
             <DialogDescription>
-              O vídeo é baixado para a biblioteca e tem a resolução ajustada. Não passa por análise de exercício.
+              O vídeo é baixado sem áudio. Depois você marca o início e o fim de cada exercício, e cada trecho vira um vídeo próprio com análise, igual aos demais.
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">

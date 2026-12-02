@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { signMediaUrl } from '@/lib/signedMediaUrl';
+import { trimVideoSegment } from '@/lib/trimVideo';
 
 interface Segment { name: string; start: number | null; end: number | null }
 
@@ -36,6 +37,7 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
   const [segments, setSegments] = useState<Segment[]>([]);
   const [active, setActive] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !exerciseId) return;
@@ -78,39 +80,65 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
     }
     setSaving(true);
     try {
-      const [first, ...rest] = segments;
-      const { error: upErr } = await supabase
-        .from('exercise_library')
-        .update({ name: first.name.trim(), video_start_seconds: first.start, video_end_seconds: first.end })
-        .eq('id', row.id as string);
-      if (upErr) throw upErr;
+      // Baixa o vídeo original uma vez
+      const res = await fetch(src ?? '');
+      if (!res.ok) throw new Error('Falha ao baixar o vídeo original');
+      const source = await res.blob();
+      const { data: links } = await supabase
+        .from('exercise_library_categories').select('category_id').eq('exercise_id', row.id as string);
+      const { data: auth } = await supabase.auth.getUser();
+      const uid = auth.user?.id;
+      if (!uid) throw new Error('Sessão expirada');
 
-      if (rest.length > 0) {
-        const { data: links } = await supabase
-          .from('exercise_library_categories').select('category_id').eq('exercise_id', row.id as string);
-        const { id: _id, created_at: _c, updated_at: _u, ...base } = row;
-        const { data: inserted, error: insErr } = await supabase
+      const {
+        id: _id, created_at: _c, updated_at: _u, video_url: _v, video_hash: _h,
+        body_analysis: _b, aesthetic_analysis: _a, mobility_analysis: _m, body_analyzed_at: _t,
+        ...base
+      } = row;
+
+      for (const [i, s] of segments.entries()) {
+        setProgress(`Cortando exercício ${i + 1} de ${segments.length}...`);
+        const clip = await trimVideoSegment(source, s.start!, s.end!, {
+          onProgress: (r) => setProgress(`Cortando exercício ${i + 1} de ${segments.length}... ${Math.round(r * 100)}%`),
+        });
+        setProgress(`Salvando exercício ${i + 1} de ${segments.length}...`);
+        const path = `${uid}/clip-${row.id}-${i + 1}-${Date.now()}.webm`;
+        const { error: upErr } = await supabase.storage
+          .from('exercise-videos').upload(path, clip, { contentType: 'video/webm' });
+        if (upErr) throw upErr;
+        const { data: pub } = supabase.storage.from('exercise-videos').getPublicUrl(path);
+        const { data: ex, error: insErr } = await supabase
           .from('exercise_library')
-          .insert(rest.map((s) => ({
+          .insert({
             ...base,
             name: s.name.trim(),
-            video_start_seconds: s.start,
-            video_end_seconds: s.end,
-            skip_ai_analysis: true,
-          })) as never)
-          .select('id');
+            video_type: 'upload',
+            video_url: pub.publicUrl,
+            video_start_seconds: null,
+            video_end_seconds: null,
+            video_optimized_at: new Date().toISOString(),
+            skip_ai_analysis: false,
+          } as never)
+          .select('id')
+          .single();
         if (insErr) throw insErr;
-        const catLinks = (inserted ?? []).flatMap((ex: { id: string }) =>
-          (links ?? []).map((l) => ({ exercise_id: ex.id, category_id: l.category_id })));
-        if (catLinks.length) await supabase.from('exercise_library_categories').insert(catLinks);
+        if (links?.length) {
+          await supabase.from('exercise_library_categories').insert(
+            links.map((l) => ({ exercise_id: (ex as { id: string }).id, category_id: l.category_id })),
+          );
+        }
       }
+
+      // O vídeo completo é substituído pelos exercícios cortados
+      await supabase.from('exercise_library').delete().eq('id', row.id as string);
       await qc.invalidateQueries({ queryKey: ['exercise-library'] });
-      toast.success(`${segments.length} exercício(s) salvos a partir do vídeo`);
+      toast.success(`${segments.length} exercício(s) criados — a análise roda em segundo plano`);
       onOpenChange(false);
     } catch (e) {
       toast.error((e as Error).message || 'Falha ao salvar os trechos');
     } finally {
       setSaving(false);
+      setProgress(null);
     }
   };
 
@@ -120,7 +148,7 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
         <DialogHeader className="shrink-0 px-6 pt-6">
           <DialogTitle>Marcar exercícios do vídeo</DialogTitle>
           <DialogDescription>
-            Toque o vídeo e use "Início" e "Fim" para marcar cada exercício. Cada trecho vira um exercício separado na biblioteca.
+            Toque o vídeo e use "Início" e "Fim" para marcar cada exercício. Ao salvar, cada trecho é cortado e vira um vídeo próprio na biblioteca, com análise como os demais. O vídeo completo é substituído pelos cortes. Mantenha esta janela aberta até terminar.
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
@@ -165,6 +193,7 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
           </div>
         </div>
         <DialogFooter className="shrink-0 gap-2 border-t border-border px-6 py-4">
+          {progress && <p className="mr-auto self-center text-sm text-muted-foreground">{progress}</p>}
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
           <Button onClick={save} disabled={saving || !row}>
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : `Salvar ${segments.length} exercício(s)`}
