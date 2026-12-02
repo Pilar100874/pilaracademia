@@ -232,7 +232,9 @@ export function LibraryBackgroundRunner() {
           const blob = await res.blob();
           const origSize = blob.size;
           const inputFile = new File([blob], 'video.mp4', { type: blob.type || 'video/mp4' });
-          const compressed = await compressVideoFile(inputFile);
+          // Vídeos do YouTube: sempre reencoda (minSizeBytes 0) para remover o áudio.
+          const forceMute = !!(ex as { skip_ai_analysis?: boolean }).skip_ai_analysis;
+          const compressed = await compressVideoFile(inputFile, forceMute ? { minSizeBytes: 0 } : undefined);
 
           // Helper para hashear um Blob
           const hashOf = async (b: Blob): Promise<string | null> => {
@@ -244,7 +246,7 @@ export function LibraryBackgroundRunner() {
             } catch { return null; }
           };
 
-          if (compressed === inputFile || compressed.size >= origSize) {
+          if (compressed === inputFile || (!forceMute && compressed.size >= origSize)) {
             // Mantém o vídeo atual — hashea o que JÁ está no storage
             const storedHash = await hashOf(blob);
             const checkedAt = new Date().toISOString();
