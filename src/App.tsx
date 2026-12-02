@@ -45,7 +45,6 @@ import { PublicWorkoutPage } from "@/pages/PublicWorkoutPage";
 import { ImportWorkoutPage } from "@/pages/ImportWorkoutPage";
 import { Dashboard } from "@/components/Dashboard";
 import { InstallPrompt } from "@/components/InstallPrompt";
-import { UpdatePrompt } from "@/components/UpdatePrompt";
 import { SplashScreen } from "@/components/SplashScreen";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import NotFound from "./pages/NotFound";
@@ -318,7 +317,6 @@ const App = () => {
                   <KeepScreenAwake />
                   <GlobalBackgroundProgressBar />
                   <InstallPrompt />
-                  <UpdatePrompt />
                   <SonnerToaster richColors position="top-center" />
                   <AiCostConfirmHost />
                 </BackgroundAnalysisProvider>

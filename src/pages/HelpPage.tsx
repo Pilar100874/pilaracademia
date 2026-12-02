@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Search, BookOpen, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Search, BookOpen } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { BottomNav } from '@/components/BottomNav';
-import { CheckUpdateButton } from '@/components/CheckUpdateButton';
 import { helpTopics } from '@/content/helpTopics';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -46,7 +45,6 @@ export default function HelpPage() {
             })}
           </Accordion>
         }
-        <section className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y border-border py-5"><div className="flex items-center gap-3"><RefreshCw className="h-5 w-5 text-muted-foreground" /><div><h2 className="text-sm font-semibold">Atualizações do app</h2><p className="text-xs text-muted-foreground">Confira se há uma nova versão disponível.</p></div></div><CheckUpdateButton /></section>
         <footer className="mt-5 flex flex-wrap gap-4"><Button variant="link" className="h-auto p-0" asChild><Link to="/privacidade">Política de Privacidade</Link></Button><Button variant="link" className="h-auto p-0" asChild><Link to="/termos">Termos de Uso</Link></Button></footer>
       </main>
       <BottomNav />

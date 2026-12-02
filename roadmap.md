@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Remover o atualizador preso no computador, site Android e APK; manter instalação na tela inicial e validar a limpeza nos navegadores (o APK instalado precisa ser recompilado para receber a correção).
+
 - [x] Criar Receitas no Cardápio, com importação Instagram/YouTube, categorias, ingredientes e vídeos.
 - [x] Analisar vídeos e ingredientes com IA e exibir classificação nutricional abaixo do vídeo.
 - [x] Verificar gravação, análise, permissões e telas de receitas em celular/tablet (fluxo real Instagram; download real YouTube não exercitado).
