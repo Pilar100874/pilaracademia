@@ -1512,63 +1512,6 @@ export default function ExerciseLibraryPage() {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={!!bulkUploading}
-                onClick={() => bulkInputRef.current?.click()}
-                title="Enviar vários vídeos de uma vez"
-              >
-                {bulkUploading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                    {bulkUploading.done}/{bulkUploading.total}
-                  </>
-                ) : (
-                  <>
-                    <Upload className="h-4 w-4 mr-1" />
-                    Vídeos
-                  </>
-                )}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!!gifConverting || !!bulkUploading}
-                onClick={() => gifInputRef.current?.click()}
-                title="Importar vários GIFs animados como vídeo"
-              >
-                {gifConverting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                    {gifConverting.done}/{gifConverting.total}
-                  </>
-                ) : (
-                  <>
-                    <FileImage className="h-4 w-4 mr-1" />
-                    GIFs
-                  </>
-                )}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!!gifConverting || !!bulkUploading || !!zipStatus}
-                onClick={() => zipInputRef.current?.click()}
-                title="Importar um .zip com GIFs — as pastas viram categorias"
-              >
-                {zipStatus ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-                    {zipStatus}
-                  </>
-                ) : (
-                  <>
-                    <FolderInput className="h-4 w-4 mr-1" />
-                    ZIP de GIFs
-                  </>
-                )}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
                 onClick={() => {
                   setImportSource(null);
                   setIgUrl('');
@@ -1588,7 +1531,7 @@ export default function ExerciseLibraryPage() {
                   setIgResult(null);
                   setIgDialogOpen(true);
                 }}
-                title="Importar vídeos do YouTube ou Instagram"
+                title="Importar vídeos do dispositivo, YouTube ou Instagram"
               >
                 <Film className="h-4 w-4 mr-1" />
                 Importar vídeo
@@ -1628,19 +1571,16 @@ export default function ExerciseLibraryPage() {
           </div>
         </div>
 
-        {/* Tabs: Mine / Global / Global GIF */}
+        {/* Tabs: Mine / Global */}
         <div className="px-4 pb-2">
           <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v as 'mine' | 'global' | 'gif'); setFilterCategory(ALL_CATEGORIES); exitSelectionMode(); }}>
-            <TabsList className="grid w-full grid-cols-3">
+            <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="mine">Meus ({exercises.length})</TabsTrigger>
               <TabsTrigger value="global" className="flex items-center gap-1.5">
                 <Globe className="h-3.5 w-3.5" />
                 Global ({globalExercises.length})
               </TabsTrigger>
-              <TabsTrigger value="gif" className="flex items-center gap-1.5">
-                <Film className="h-3.5 w-3.5" />
-                Global Gif ({gifExercises.length})
-              </TabsTrigger>
+
             </TabsList>
           </Tabs>
         </div>
@@ -2665,6 +2605,10 @@ export default function ExerciseLibraryPage() {
                     </Button>
                   ))}
                 </div>
+                <Button variant="outline" className="w-full min-w-0 whitespace-normal" disabled={igImporting || !!bulkUploading} onClick={() => {
+                  setIgDialogOpen(false);
+                  bulkInputRef.current?.click();
+                }}><Upload className="h-4 w-4 shrink-0" />Vídeos do dispositivo</Button>
                 {importSource && <>
                 <div className="space-y-2">
                   <Label htmlFor="video-import-url">Link do vídeo</Label>
