@@ -23,4 +23,4 @@
 
 - AI edge functions call `chargeAiCredits` (`_shared/aiCredits.ts`) before the gateway: estimated cost per feature × (1 + `master_settings.ai_markup_percent`), debited atomically via `consume_ai_credits`; credit packs are granted only by `payments-webhook` via idempotent `add_ai_credits`; master_admin is exempt. Why: users pay for their own AI usage and the admin margin is configurable.
 
-- YouTube imports land as one muted full video with `skip_ai_analysis = true`; the segment editor (`VideoSegmentsDialog`) cuts each marked start/end into its own WebM clip in the browser, inserts each as a normal analyzed exercise and deletes the full-video row. Why: every library exercise must be a standalone video with the same analysis as other imports.
+- YouTube imports and Instagram imports with segmentation enabled land as full videos with `skip_ai_analysis = true`; the shared segment editor (`VideoSegmentsDialog`) cuts each marked start/end into its own muted WebM clip, preserves categories/equipment, inserts each as a normal analyzed exercise and deletes the full-video row. Why: full videos must not consume analysis credits before individual exercises are cut.

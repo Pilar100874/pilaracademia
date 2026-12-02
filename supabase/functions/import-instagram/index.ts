@@ -3,6 +3,7 @@
 // Token de API global: APIFY_API_TOKEN (secret no projeto).
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { instagramAnalysisOptions } from "./options.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -158,10 +159,11 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json().catch(() => ({}));
-    const { url, category_id, name_prefix } = body as {
+    const { url, category_id, name_prefix, mark_exercises } = body as {
       url?: string;
       category_id?: string | null;
       name_prefix?: string;
+      mark_exercises?: boolean;
     };
 
     if (!url || typeof url !== "string") {
@@ -238,6 +240,7 @@ Deno.serve(async (req) => {
             category_id: category_id || null,
             is_global: isMaster,
             clinic_id: null,
+            ...instagramAnalysisOptions(mark_exercises),
           })
           .select()
           .single();

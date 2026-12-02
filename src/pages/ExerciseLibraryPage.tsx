@@ -166,6 +166,8 @@ export default function ExerciseLibraryPage() {
   const [igUrl, setIgUrl] = useState('');
   const [segmentsExerciseId, setSegmentsExerciseId] = useState<string | null>(null);
   const [igNamePrefix, setIgNamePrefix] = useState('');
+  const [igMarkExercises, setIgMarkExercises] = useState(true);
+  const [igImportedVideos, setIgImportedVideos] = useState<{ id: string; name: string }[]>([]);
   const [igCategoryChoice, setIgCategoryChoice] = useState<string>(NO_CATEGORY);
   const [igNewCategoryName, setIgNewCategoryName] = useState('');
   const [igExtras, setIgExtras] = useState<string[]>([]);
@@ -878,6 +880,7 @@ export default function ExerciseLibraryPage() {
     setIgError(null);
     setIgPartialErrors([]);
     setIgResult(null);
+    setIgImportedVideos([]);
     setIgProgress(5);
     setIgProgressLabel('Conectando ao Instagram...');
     // Simula progresso enquanto a edge function trabalha (não há streaming)
@@ -907,6 +910,7 @@ export default function ExerciseLibraryPage() {
           url,
           category_id: targetCategoryId,
           name_prefix: igNamePrefix.trim() || undefined,
+          mark_exercises: igMarkExercises,
         },
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
@@ -1030,7 +1034,18 @@ export default function ExerciseLibraryPage() {
           await queryClient.invalidateQueries({ queryKey: ['exercise-library'] });
         }
       }
-      if (createdList.length > 0) {
+      setIgImportedVideos(createdList.map((c: { id: string; name: string }) => ({ id: c.id, name: c.name })));
+      setIgResult({
+        kind: 'success',
+        created: createdList.length,
+        failed: partial.length,
+        categoryId: targetCategoryId,
+      });
+      if (igMarkExercises && createdList.length === 1) {
+        setIgDialogOpen(false);
+        setSegmentsExerciseId(createdList[0].id);
+      }
+      if (createdList.length > 0 && !igMarkExercises) {
         const toCompress: LibraryExercise[] = createdList.map((c: any) => ({
           id: c.id,
           name: c.name,
@@ -2581,7 +2596,7 @@ export default function ExerciseLibraryPage() {
           setIgDialogOpen(open);
         }}
       >
-        <DialogContent className="flex max-h-[90dvh] min-w-0 flex-col gap-0 overflow-hidden p-0">
+        <DialogContent className="flex max-h-[90dvh] min-w-0 flex-col gap-0 overflow-hidden p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader className="shrink-0 px-6 pb-3 pt-6 pr-12">
             <DialogTitle>Importar do Instagram</DialogTitle>
             <DialogDescription>
@@ -2611,6 +2626,17 @@ export default function ExerciseLibraryPage() {
                   </p>
                 )}
               </div>
+              {igImportedVideos.map((video) => (
+                <div key={video.id} className="flex min-w-0 flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center">
+                  <span className="min-w-0 flex-1 break-words text-sm">{video.name}</span>
+                  <Button variant="outline" className="shrink-0" onClick={() => {
+                    setIgDialogOpen(false);
+                    setSegmentsExerciseId(video.id);
+                  }}>
+                    <Scissors className="mr-2 h-4 w-4" /> Marcar exercícios
+                  </Button>
+                </div>
+              ))}
               {igPartialErrors.length > 0 && (
                 <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-400 space-y-1 max-h-40 overflow-auto">
                   <p className="font-medium">Detalhes das falhas:</p>
@@ -2628,7 +2654,6 @@ export default function ExerciseLibraryPage() {
                 <div className="space-y-2">
                   <Label>URL do post</Label>
                   <Input
-                    autoFocus
                     placeholder="https://www.instagram.com/p/..."
                     value={igUrl}
                     onChange={(e) => setIgUrl(e.target.value)}
@@ -2696,6 +2721,11 @@ export default function ExerciseLibraryPage() {
                   </p>
                 </div>
 
+                <div className="flex min-w-0 items-start gap-2">
+                  <Checkbox id="ig-mark-exercises" checked={igMarkExercises} onCheckedChange={(v) => setIgMarkExercises(v === true)} disabled={igImporting} />
+                  <Label htmlFor="ig-mark-exercises" className="min-w-0 leading-relaxed">Marcar início e fim dos exercícios após importar</Label>
+                </div>
+
                 {/* Configuração do token Apify — visível apenas para o master (pilar). Demais usuários usam o token compartilhado do servidor automaticamente. */}
                 {isMaster && (
                   <Collapsible>
@@ -2761,6 +2791,7 @@ export default function ExerciseLibraryPage() {
                     setIgUrl('');
                     setIgNamePrefix('');
                     setIgExtras([]);
+                    setIgImportedVideos([]);
                   }}
                 >
                   Importar outro

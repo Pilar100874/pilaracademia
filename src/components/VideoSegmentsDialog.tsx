@@ -88,6 +88,8 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
       const source = await res.blob();
       const { data: links } = await supabase
         .from('exercise_library_categories').select('category_id').eq('exercise_id', row.id as string);
+      const { data: extras } = await supabase
+        .from('exercise_library_extras').select('extra_id').eq('exercise_id', row.id as string);
       const { data: auth } = await supabase.auth.getUser();
       const uid = auth.user?.id;
       if (!uid) throw new Error('Sessão expirada');
@@ -99,8 +101,9 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
       } = row;
 
       for (const [i, s] of segments.entries()) {
+        if (s.start === null || s.end === null) throw new Error('Marque o início e o fim de cada exercício');
         setProgress(`Cortando exercício ${i + 1} de ${segments.length}...`);
-        const clip = await trimVideoSegment(source, s.start!, s.end!, {
+        const clip = await trimVideoSegment(source, s.start, s.end, {
           onProgress: (r) => setProgress(`Cortando exercício ${i + 1} de ${segments.length}... ${Math.round(r * 100)}%`),
         });
         setProgress(`Salvando exercício ${i + 1} de ${segments.length}...`);
@@ -128,6 +131,12 @@ export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
           await supabase.from('exercise_library_categories').insert(
             links.map((l) => ({ exercise_id: (ex as { id: string }).id, category_id: l.category_id })),
           );
+        }
+        if (extras?.length) {
+          const { error: extraErr } = await supabase.from('exercise_library_extras').insert(
+            extras.map((extra) => ({ exercise_id: (ex as { id: string }).id, extra_id: extra.extra_id })),
+          );
+          if (extraErr) throw extraErr;
         }
       }
 
