@@ -17,7 +17,7 @@ export async function hashBlob(blob: Blob): Promise<string> {
 
 export async function hashUrl(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) return null;
     const buf = await res.arrayBuffer();
     return sha256Hex(buf);

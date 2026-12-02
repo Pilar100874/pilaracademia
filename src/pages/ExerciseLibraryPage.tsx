@@ -338,7 +338,7 @@ export default function ExerciseLibraryPage() {
         const { ex, url: srcUrl } = targets[i];
         try {
           const url = await getFreshMediaUrl(srcUrl);
-          const res = await fetch(url);
+          const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) throw new Error('fetch failed');
           let blob = await res.blob();
           let ext = (lowerNoQuery(srcUrl).split('.').pop() || '').slice(0, 5) || 'mp4';
@@ -1198,7 +1198,7 @@ export default function ExerciseLibraryPage() {
       const ex = candidates[i];
       try {
         const url = ex.video_url!;
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw new Error('download failed');
         const blob = await res.blob();
         const origSize = blob.size;
@@ -1311,7 +1311,7 @@ export default function ExerciseLibraryPage() {
     const runOne = async (ex: LibraryExercise): Promise<'converted' | 'checked' | 'failed'> => {
       try {
         const url = ex.video_url!;
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw new Error('download failed');
         const blob = await res.blob();
         const origSize = blob.size;

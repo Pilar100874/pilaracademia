@@ -227,7 +227,7 @@ export function LibraryBackgroundRunner() {
         try {
           // Bucket privé : signer l'URL avant de télécharger la vidéo.
           const url = (await signMediaUrl(ex.video_url!)) ?? ex.video_url!;
-          const res = await fetch(url);
+          const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) throw new Error('download failed');
           const blob = await res.blob();
           const origSize = blob.size;
@@ -296,7 +296,7 @@ export function LibraryBackgroundRunner() {
       for (const ex of hashBackfillQueue) {
         if (cancelled) break;
         try {
-          const res = await fetch(ex.video_url!);
+          const res = await fetch(ex.video_url!, { cache: 'no-store' });
           if (!res.ok) throw new Error('download failed');
           const blob = await res.blob();
           const hashBuf = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
