@@ -20,6 +20,8 @@ export interface PendingUploadMeta {
   isGlobal?: boolean;
   /** Pula a recompressão no navegador (GIFs vão como estão). */
   noRecompress?: boolean;
+  /** Full video waits for the shared segment editor before AI analysis. */
+  markForSegmentation?: boolean;
 }
 
 export interface PendingUploadRecord {
@@ -34,6 +36,11 @@ export interface PendingUploadRecord {
 const DB_NAME = 'pilar-pending-uploads';
 const STORE = 'uploads';
 export const PENDING_UPLOADS_EVENT = 'pending-uploads-changed';
+export const UPLOAD_READY_FOR_SEGMENTS_EVENT = 'upload-ready-for-segments';
+
+export function shouldSegmentUpload(fileType: string, enabled: boolean): boolean {
+  return enabled && fileType.startsWith('video/');
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

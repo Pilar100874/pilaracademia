@@ -67,7 +67,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { useBackgroundProgress } from '@/contexts/BackgroundProgressContext';
 import { LIB_BG_JOB_ID, LIB_BG_JOB_LABEL, LIB_IMPORT_JOB_ID, LIB_IMPORT_JOB_LABEL, beginImport, endImport } from '@/lib/libraryBgJob';
-import { enqueueUploads } from '@/lib/pendingUploads';
+import { enqueueUploads, shouldSegmentUpload, UPLOAD_READY_FOR_SEGMENTS_EVENT } from '@/lib/pendingUploads';
 
 const ALL_CATEGORIES = '__all__';
 const NO_CATEGORY = '__none__';
@@ -133,6 +133,7 @@ export default function ExerciseLibraryPage() {
   const [bulkCategoryChoice, setBulkCategoryChoice] = useState<string>(NO_CATEGORY);
   const [newBulkCategoryName, setNewBulkCategoryName] = useState('');
   const [bulkExtras, setBulkExtras] = useState<string[]>([]);
+  const [bulkMarkExercises, setBulkMarkExercises] = useState(true);
   const bulkInputRef = useRef<HTMLInputElement>(null);
   const gifInputRef = useRef<HTMLInputElement>(null);
   const [gifConverting, setGifConverting] = useState<{ done: number; total: number } | null>(null);
@@ -168,6 +169,20 @@ export default function ExerciseLibraryPage() {
   const [importQuality, setImportQuality] = useState('720');
   const [igUrl, setIgUrl] = useState('');
   const [segmentsExerciseId, setSegmentsExerciseId] = useState<string | null>(null);
+  const [deviceSegmentQueue, setDeviceSegmentQueue] = useState<string[]>([]);
+  useEffect(() => {
+    const onReady = (event: Event) => {
+      const id = (event as CustomEvent<{ exerciseId?: string }>).detail?.exerciseId;
+      if (id) setDeviceSegmentQueue((prev) => [...prev, id]);
+    };
+    window.addEventListener(UPLOAD_READY_FOR_SEGMENTS_EVENT, onReady);
+    return () => window.removeEventListener(UPLOAD_READY_FOR_SEGMENTS_EVENT, onReady);
+  }, []);
+  useEffect(() => {
+    if (segmentsExerciseId || !deviceSegmentQueue.length) return;
+    setSegmentsExerciseId(deviceSegmentQueue[0]);
+    setDeviceSegmentQueue((prev) => prev.slice(1));
+  }, [segmentsExerciseId, deviceSegmentQueue]);
   const [igNamePrefix, setIgNamePrefix] = useState('');
   const [igMarkExercises, setIgMarkExercises] = useState(true);
   const [igImportedVideos, setIgImportedVideos] = useState<{ id: string; name: string }[]>([]);
@@ -611,6 +626,7 @@ export default function ExerciseLibraryPage() {
     setBulkCategoryChoice(initial);
     setNewBulkCategoryName('');
     setBulkExtras([]);
+    setBulkMarkExercises(true);
     setPendingFiles(files);
   };
 
@@ -1144,6 +1160,7 @@ export default function ExerciseLibraryPage() {
             isGif,
             isGlobal: isGif ? true : isMaster,
             noRecompress: !!(file as any).__noRecompress,
+            markForSegmentation: shouldSegmentUpload(file.type, bulkMarkExercises),
           },
         };
       }),
@@ -2223,14 +2240,14 @@ export default function ExerciseLibraryPage() {
           }
         }}
       >
-        <DialogContent>
+        <DialogContent className="flex min-w-0 flex-col overflow-hidden p-0">
           <DialogHeader>
             <DialogTitle>Categoria e equipamentos</DialogTitle>
             <DialogDescription>
               {pendingFiles?.length} vídeo(s) selecionado(s). Escolha a categoria e (opcional) os equipamentos usados.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 pb-4">
             <div className="space-y-2">
               <Label>Categoria</Label>
               <Select
@@ -2257,7 +2274,6 @@ export default function ExerciseLibraryPage() {
               <div className="space-y-2">
                 <Label>Nome da nova categoria</Label>
                 <Input
-                  autoFocus
                   placeholder="Ex.: Peito, Costas, Pernas..."
                   value={newBulkCategoryName}
                   onChange={(e) => setNewBulkCategoryName(e.target.value)}
@@ -2278,8 +2294,12 @@ export default function ExerciseLibraryPage() {
                 Será aplicado a todos os exercícios criados nesse upload.
               </p>
             </div>
+            <div className="flex items-start gap-2">
+              <Checkbox id="device-mark-exercises" checked={bulkMarkExercises} onCheckedChange={(v) => setBulkMarkExercises(v === true)} />
+              <Label htmlFor="device-mark-exercises" className="leading-relaxed">Marcar início e fim dos exercícios após importar</Label>
+            </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="shrink-0 border-t px-6 py-4">
             <Button
               variant="outline"
               onClick={() => {
@@ -2296,7 +2316,7 @@ export default function ExerciseLibraryPage() {
                 bulkCategoryChoice === NEW_CATEGORY && !newBulkCategoryName.trim()
               }
             >
-              Enviar
+              {bulkMarkExercises ? 'Importar e marcar exercícios' : 'Enviar'}
             </Button>
           </DialogFooter>
         </DialogContent>

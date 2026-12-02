@@ -14,6 +14,7 @@ import {
 } from '@/lib/libraryBgJob';
 import {
   PENDING_UPLOADS_EVENT,
+  UPLOAD_READY_FOR_SEGMENTS_EVENT,
   listPendingUploads,
   removePendingUpload,
   type PendingUploadRecord,
@@ -64,7 +65,13 @@ export function PendingUploadRunner() {
           try {
             const ok = await processRecord(rec, user.id, sessionHashes, usedNames);
             if (ok === 'duplicate') duplicates++;
-            else success++;
+            else {
+              success++;
+              if (rec.meta.markForSegmentation) {
+                await queryClient.invalidateQueries({ queryKey: ['exercise-library'] });
+                window.dispatchEvent(new CustomEvent(UPLOAD_READY_FOR_SEGMENTS_EVENT, { detail: { exerciseId: ok } }));
+              }
+            }
           } catch (err) {
             console.error('[PendingUploadRunner] falhou', rec.fileName, err);
             failed++;
@@ -101,7 +108,7 @@ async function processRecord(
   userId: string,
   sessionHashes: Set<string>,
   usedNames: Set<string>,
-): Promise<'ok' | 'duplicate'> {
+): Promise<string> {
   const original = new File([rec.blob], rec.fileName, {
     type: rec.fileType || rec.blob.type || 'application/octet-stream',
   });
@@ -187,6 +194,7 @@ async function processRecord(
       category_id: rec.meta.categoryId ?? null,
       is_global: !!rec.meta.isGlobal,
       is_gif: !!rec.meta.isGif,
+      skip_ai_analysis: !!rec.meta.markForSegmentation,
       clinic_id: null,
     } as never)
     .select('id')
@@ -204,5 +212,6 @@ async function processRecord(
       );
   }
 
-  return 'ok';
+  if (!newId) throw new Error('Vídeo salvo sem identificador');
+  return newId;
 }
