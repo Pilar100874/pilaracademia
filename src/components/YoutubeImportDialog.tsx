@@ -9,6 +9,10 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { beginImport, endImport } from '@/lib/libraryBgJob';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { RapidApiSettingsCard } from '@/components/RapidApiSettingsCard';
+import { VideoSegmentsDialog } from '@/components/VideoSegmentsDialog';
+import { Settings, ChevronDown, Scissors } from 'lucide-react';
 
 const NONE = '__none__';
 
@@ -28,6 +32,8 @@ export function YoutubeImportDialog({ categories, defaultCategoryId }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [doneId, setDoneId] = useState<string | null>(null);
+  const [segOpen, setSegOpen] = useState(false);
 
   const reset = () => {
     setUrl(''); setName(''); setError(null); setDone(null);
@@ -57,6 +63,7 @@ export function YoutubeImportDialog({ categories, defaultCategoryId }: Props) {
       }
       await qc.invalidateQueries({ queryKey: ['exercise-library'] });
       setDone(data?.name ?? 'Vídeo');
+      setDoneId(data?.id ?? null);
       toast.success('Vídeo do YouTube importado');
     } finally {
       setBusy(false);
@@ -82,7 +89,7 @@ export function YoutubeImportDialog({ categories, defaultCategoryId }: Props) {
             {done ? (
               <div className="flex items-start gap-2 rounded-md border border-border p-3 text-sm">
                 <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" />
-                <span className="min-w-0 break-words">"{done}" foi adicionado à biblioteca.</span>
+                <span className="min-w-0 break-words">"{done}" foi adicionado à biblioteca. Se o vídeo tem vários exercícios em sequência, marque o início e o fim de cada um.</span>
               </div>
             ) : (
               <>
@@ -113,6 +120,13 @@ export function YoutubeImportDialog({ categories, defaultCategoryId }: Props) {
                     </SelectContent>
                   </Select>
                 </div>
+                <Collapsible>
+                  <CollapsibleTrigger className="flex w-full items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm hover:bg-muted/50" disabled={busy}>
+                    <span className="flex items-center gap-2"><Settings className="h-4 w-4" /> Configurar chave RapidAPI</span>
+                    <ChevronDown className="h-4 w-4" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="pt-3"><RapidApiSettingsCard /></CollapsibleContent>
+                </Collapsible>
                 {error && <p className="break-words text-sm text-destructive">{error}</p>}
               </>
             )}
@@ -120,6 +134,11 @@ export function YoutubeImportDialog({ categories, defaultCategoryId }: Props) {
           <DialogFooter className="shrink-0 gap-2 border-t border-border px-6 py-4">
             {done ? (
               <>
+                {doneId && (
+                  <Button variant="outline" onClick={() => setSegOpen(true)}>
+                    <Scissors className="h-4 w-4 mr-1" /> Marcar exercícios
+                  </Button>
+                )}
                 <Button variant="outline" onClick={reset}>Importar outro</Button>
                 <Button onClick={() => setOpen(false)}>Fechar</Button>
               </>
@@ -134,6 +153,7 @@ export function YoutubeImportDialog({ categories, defaultCategoryId }: Props) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <VideoSegmentsDialog exerciseId={doneId} open={segOpen} onOpenChange={(o) => { setSegOpen(o); if (!o) setOpen(false); }} />
     </>
   );
 }

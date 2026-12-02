@@ -134,6 +134,13 @@
       "when": 1796222305961,
       "tag": "0018_exercise_library_skip_ai",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796222610707,
+      "tag": "0019_user_settings_rapidapi_key",
+      "breakpoints": true
     }
   ]
 }

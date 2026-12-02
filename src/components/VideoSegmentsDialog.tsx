@@ -1,0 +1,176 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Loader2, Plus, Trash2, Flag, FlagOff, Play } from 'lucide-react';
+import { toast } from 'sonner';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { signMediaUrl } from '@/lib/signedMediaUrl';
+
+interface Segment { name: string; start: number | null; end: number | null }
+
+interface Props {
+  exerciseId: string | null;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}
+
+const fmt = (s: number | null) => {
+  if (s === null || Number.isNaN(s)) return '--:--';
+  const m = Math.floor(s / 60);
+  const r = Math.floor(s % 60);
+  return `${m}:${String(r).padStart(2, '0')}`;
+};
+
+/**
+ * Divide um vídeo com vários exercícios em sequência: cada trecho marcado
+ * (início/fim) vira um exercício da biblioteca usando o mesmo arquivo, para
+ * o play pausar entre eles e permitir avançar/voltar.
+ */
+export function VideoSegmentsDialog({ exerciseId, open, onOpenChange }: Props) {
+  const qc = useQueryClient();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [row, setRow] = useState<Record<string, unknown> | null>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const [segments, setSegments] = useState<Segment[]>([]);
+  const [active, setActive] = useState(0);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open || !exerciseId) return;
+    let cancel = false;
+    (async () => {
+      const { data } = await supabase.from('exercise_library').select('*').eq('id', exerciseId).maybeSingle();
+      if (cancel || !data) return;
+      setRow(data as Record<string, unknown>);
+      setSrc(await signMediaUrl(data.video_url as string));
+      setSegments([{ name: data.name as string, start: data.video_start_seconds ?? 0, end: data.video_end_seconds ?? null }]);
+      setActive(0);
+    })();
+    return () => { cancel = true; };
+  }, [open, exerciseId]);
+
+  const now = () => Math.round((videoRef.current?.currentTime ?? 0) * 10) / 10;
+  const update = (i: number, patch: Partial<Segment>) =>
+    setSegments((prev) => prev.map((s, k) => (k === i ? { ...s, ...patch } : s)));
+
+  const addSegment = () => {
+    const last = segments[segments.length - 1];
+    const start = last?.end ?? now();
+    setSegments((prev) => [...prev, { name: `${(row?.name as string) ?? 'Exercício'} (${prev.length + 1})`, start, end: null }]);
+    setActive(segments.length);
+  };
+
+  const preview = (s: Segment) => {
+    const v = videoRef.current;
+    if (!v || s.start === null) return;
+    v.currentTime = s.start;
+    void v.play();
+  };
+
+  const save = async () => {
+    if (!row) return;
+    for (const [i, s] of segments.entries()) {
+      if (!s.name.trim()) return toast.error(`Dê um nome ao trecho ${i + 1}`);
+      if (s.start === null || s.end === null) return toast.error(`Marque início e fim do trecho ${i + 1}`);
+      if (s.end <= s.start) return toast.error(`No trecho ${i + 1}, o fim deve ser depois do início`);
+    }
+    setSaving(true);
+    try {
+      const [first, ...rest] = segments;
+      const { error: upErr } = await supabase
+        .from('exercise_library')
+        .update({ name: first.name.trim(), video_start_seconds: first.start, video_end_seconds: first.end })
+        .eq('id', row.id as string);
+      if (upErr) throw upErr;
+
+      if (rest.length > 0) {
+        const { data: links } = await supabase
+          .from('exercise_library_categories').select('category_id').eq('exercise_id', row.id as string);
+        const { id: _id, created_at: _c, updated_at: _u, ...base } = row;
+        const { data: inserted, error: insErr } = await supabase
+          .from('exercise_library')
+          .insert(rest.map((s) => ({
+            ...base,
+            name: s.name.trim(),
+            video_start_seconds: s.start,
+            video_end_seconds: s.end,
+            skip_ai_analysis: true,
+          })) as never)
+          .select('id');
+        if (insErr) throw insErr;
+        const catLinks = (inserted ?? []).flatMap((ex: { id: string }) =>
+          (links ?? []).map((l) => ({ exercise_id: ex.id, category_id: l.category_id })));
+        if (catLinks.length) await supabase.from('exercise_library_categories').insert(catLinks);
+      }
+      await qc.invalidateQueries({ queryKey: ['exercise-library'] });
+      toast.success(`${segments.length} exercício(s) salvos a partir do vídeo`);
+      onOpenChange(false);
+    } catch (e) {
+      toast.error((e as Error).message || 'Falha ao salvar os trechos');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
+      <DialogContent className="flex min-w-0 flex-col overflow-hidden p-0 sm:max-w-2xl" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogHeader className="shrink-0 px-6 pt-6">
+          <DialogTitle>Marcar exercícios do vídeo</DialogTitle>
+          <DialogDescription>
+            Toque o vídeo e use "Início" e "Fim" para marcar cada exercício. Cada trecho vira um exercício separado na biblioteca.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+          {!src ? (
+            <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>
+          ) : (
+            <video ref={videoRef} src={src} controls playsInline className="max-h-[40vh] w-full rounded-md bg-black" />
+          )}
+          <div className="space-y-2">
+            {segments.map((s, i) => (
+              <div
+                key={i}
+                onClick={() => setActive(i)}
+                className={`min-w-0 space-y-2 rounded-md border p-3 ${i === active ? 'border-primary' : 'border-border'}`}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="shrink-0 text-sm font-medium">{i + 1}.</span>
+                  <Input value={s.name} onChange={(e) => update(i, { name: e.target.value })} className="min-w-0 flex-1" />
+                  {segments.length > 1 && (
+                    <Button size="icon" variant="ghost" className="shrink-0" title="Remover trecho"
+                      onClick={(e) => { e.stopPropagation(); setSegments((p) => p.filter((_, k) => k !== i)); setActive(0); }}>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Button size="sm" variant="outline" onClick={() => update(i, { start: now() })}>
+                    <Flag className="mr-1 h-4 w-4" /> Início {fmt(s.start)}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => update(i, { end: now() })}>
+                    <FlagOff className="mr-1 h-4 w-4" /> Fim {fmt(s.end)}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => preview(s)} disabled={s.start === null}>
+                    <Play className="mr-1 h-4 w-4" /> Ver trecho
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <Button variant="outline" className="w-full" onClick={addSegment} disabled={!src}>
+              <Plus className="mr-1 h-4 w-4" /> Adicionar exercício
+            </Button>
+          </div>
+        </div>
+        <DialogFooter className="shrink-0 gap-2 border-t border-border px-6 py-4">
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
+          <Button onClick={save} disabled={saving || !row}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : `Salvar ${segments.length} exercício(s)`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

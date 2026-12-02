@@ -13,6 +13,8 @@ import {
 import { useExerciseLibrary, LibraryExercise } from '@/hooks/useExerciseLibrary';
 import { useExerciseCategories } from '@/hooks/useExerciseCategories';
 import { YoutubeImportDialog } from '@/components/YoutubeImportDialog';
+import { VideoSegmentsDialog } from '@/components/VideoSegmentsDialog';
+import { Scissors } from 'lucide-react';
 // useBodyAnalysisAutorun foi movido para <LibraryBackgroundRunner /> global.
 import { ClassificationBadges } from '@/components/ClassificationBadges';
 import {
@@ -162,6 +164,7 @@ export default function ExerciseLibraryPage() {
   const [newCategoryGlobal, setNewCategoryGlobal] = useState(false);
   const [igDialogOpen, setIgDialogOpen] = useState(false);
   const [igUrl, setIgUrl] = useState('');
+  const [segmentsExerciseId, setSegmentsExerciseId] = useState<string | null>(null);
   const [igNamePrefix, setIgNamePrefix] = useState('');
   const [igCategoryChoice, setIgCategoryChoice] = useState<string>(NO_CATEGORY);
   const [igNewCategoryName, setIgNewCategoryName] = useState('');
@@ -1907,6 +1910,17 @@ export default function ExerciseLibraryPage() {
 
                     {!selectionMode && (
                       <div className="flex flex-col -mr-1 -mt-1 shrink-0">
+                        {exercise.video_type === 'upload' && !!exercise.video_url && (isMaster || exercise.user_id === user?.id) && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7"
+                            title="Marcar exercícios do vídeo (início e fim)"
+                            onClick={(e) => { e.stopPropagation(); setSegmentsExerciseId(exercise.id); }}
+                          >
+                            <Scissors className="h-4 w-4" />
+                          </Button>
+                        )}
                         {exercise.video_type === 'instagram' && (
                           <Button
                             size="icon"
@@ -2549,6 +2563,11 @@ export default function ExerciseLibraryPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <VideoSegmentsDialog
+        exerciseId={segmentsExerciseId}
+        open={!!segmentsExerciseId}
+        onOpenChange={(o) => { if (!o) setSegmentsExerciseId(null); }}
+      />
       {/* Instagram import dialog */}
       <Dialog
         open={igDialogOpen}

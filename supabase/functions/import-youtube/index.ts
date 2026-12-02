@@ -37,8 +37,6 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-    const rapidKey = Deno.env.get("RAPIDAPI_KEY");
-    if (!rapidKey) return json(500, { error: "Chave do RapidAPI não configurada." });
 
     const userClient = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: authHeader } },
@@ -55,6 +53,12 @@ Deno.serve(async (req) => {
     if (!videoId) return json(400, { error: "Link do YouTube inválido." });
 
     const admin = createClient(supabaseUrl, serviceKey);
+    const { data: settings } = await admin
+      .from("user_settings").select("rapidapi_key").eq("user_id", userId).maybeSingle();
+    const rapidKey = (settings?.rapidapi_key as string | null)?.trim() || Deno.env.get("RAPIDAPI_KEY");
+    if (!rapidKey) {
+      return json(400, { error: "Configure sua chave do RapidAPI em \"Configurar chave RapidAPI\" nesta janela." });
+    }
     const { data: roleRows } = await admin.from("user_roles").select("role").eq("user_id", userId);
     const isMaster = (roleRows ?? []).some((r: { role: string }) => r.role === "master_admin");
 
