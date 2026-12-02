@@ -32,7 +32,7 @@ export function RecipeViewerDialog({ recipe, onClose }: { recipe: Recipe; onClos
         </div>
       </header>
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-        <video src={recipe.video_url} controls autoPlay muted playsInline preload="metadata" aria-label={`Vídeo da receita ${recipe.name}`} onError={() => setVideoError(true)} className="h-full w-full object-contain" />
+        <video src={recipe.video_url} controls controlsList="nofullscreen" disablePictureInPicture autoPlay muted playsInline preload="metadata" aria-label={`Vídeo da receita ${recipe.name}`} onError={() => setVideoError(true)} className="h-full w-full object-contain" />
         {videoError && <p role="alert" className="absolute inset-x-4 top-4 rounded-md bg-muted p-3 text-center text-sm">Não foi possível reproduzir o vídeo. Feche e abra a receita novamente.</p>}
         {section && <section id="recipe-viewer-details" aria-label={title} className="absolute inset-x-3 bottom-16 z-20 flex max-h-[60%] min-w-0 flex-col rounded-md border border-border bg-background/95 backdrop-blur-md sm:inset-x-auto sm:bottom-16 sm:right-4 sm:top-24 sm:max-h-none sm:w-96 sm:max-w-[calc(100%-2rem)]">
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2">
