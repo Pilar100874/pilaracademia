@@ -12,9 +12,10 @@ import {
 } from '@/components/ui/select';
 import { useExerciseLibrary, LibraryExercise } from '@/hooks/useExerciseLibrary';
 import { useExerciseCategories } from '@/hooks/useExerciseCategories';
-import { YoutubeImportDialog } from '@/components/YoutubeImportDialog';
+import { RapidApiSettingsCard } from '@/components/RapidApiSettingsCard';
+import { buildVideoImportRequest, type VideoImportSource } from '@/lib/videoImport';
 import { VideoSegmentsDialog } from '@/components/VideoSegmentsDialog';
-import { Scissors } from 'lucide-react';
+import { Scissors, Youtube } from 'lucide-react';
 // useBodyAnalysisAutorun foi movido para <LibraryBackgroundRunner /> global.
 import { ClassificationBadges } from '@/components/ClassificationBadges';
 import {
@@ -163,6 +164,8 @@ export default function ExerciseLibraryPage() {
   const [newCategoryParentId, setNewCategoryParentId] = useState<string | null>(null);
   const [newCategoryGlobal, setNewCategoryGlobal] = useState(false);
   const [igDialogOpen, setIgDialogOpen] = useState(false);
+  const [importSource, setImportSource] = useState<VideoImportSource | null>(null);
+  const [importQuality, setImportQuality] = useState('720');
   const [igUrl, setIgUrl] = useState('');
   const [segmentsExerciseId, setSegmentsExerciseId] = useState<string | null>(null);
   const [igNamePrefix, setIgNamePrefix] = useState('');
@@ -835,11 +838,13 @@ export default function ExerciseLibraryPage() {
 
 
 
-  const runInstagramImport = async () => {
-    if (!user) return;
+  const runVideoImport = async () => {
+    if (!user || !importSource) return;
+    const sourceLabel = importSource === 'youtube' ? 'YouTube' : 'Instagram';
+    const markExercises = importSource === 'youtube' || igMarkExercises;
     const url = igUrl.trim();
     if (!url) {
-      toast.error('Cole a URL do post do Instagram');
+      toast.error(`Cole o link do vídeo do ${sourceLabel}`);
       return;
     }
 
@@ -882,12 +887,12 @@ export default function ExerciseLibraryPage() {
     setIgResult(null);
     setIgImportedVideos([]);
     setIgProgress(5);
-    setIgProgressLabel('Conectando ao Instagram...');
+    setIgProgressLabel(`Conectando ao ${sourceLabel}...`);
     // Simula progresso enquanto a edge function trabalha (não há streaming)
     const progressTimer = setInterval(() => {
       setIgProgress((p) => {
         if (p < 30) {
-          setIgProgressLabel('Conectando ao Instagram...');
+          setIgProgressLabel(`Conectando ao ${sourceLabel}...`);
           return p + 2;
         }
         if (p < 70) {
@@ -905,15 +910,16 @@ export default function ExerciseLibraryPage() {
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
-      const { data, error } = await supabase.functions.invoke('import-instagram', {
-        body: {
-          url,
-          category_id: targetCategoryId,
-          name_prefix: igNamePrefix.trim() || undefined,
-          mark_exercises: igMarkExercises,
-        },
+      const request = buildVideoImportRequest(importSource, {
+        url, name: igNamePrefix, categoryId: targetCategoryId, quality: importQuality, markExercises,
+      });
+      const { data: response, error } = await supabase.functions.invoke(request.functionName, {
+        body: request.body,
         headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
+      const data = importSource === 'youtube' && response?.success
+        ? { ...response, created_count: 1, created: [{ id: response.id, name: response.name }], errors: [] }
+        : response;
 
       clearInterval(progressTimer);
       setIgProgress(100);
@@ -926,7 +932,7 @@ export default function ExerciseLibraryPage() {
         try {
           if (ctx && typeof ctx.json === 'function') payload = await ctx.json();
         } catch { /* ignore */ }
-        const msg = payload?.error || error.message || 'Falha ao importar do Instagram';
+        const msg = typeof payload?.error === 'string' ? payload.error : error.message || `Falha ao importar do ${sourceLabel}`;
         setIgError(msg);
         return;
       }
@@ -977,7 +983,7 @@ export default function ExerciseLibraryPage() {
           }
           // Duplicado dentro do mesmo lote
           if (seen.has(h)) {
-            dupRemoved.push({ id: c.id, name: c.name, existing: seen.get(h)!.name });
+            dupRemoved.push({ id: c.id, name: c.name, existing: seen.get(h)?.name });
             continue;
           }
           // Duplicado contra exercícios anteriores no banco
@@ -1041,11 +1047,11 @@ export default function ExerciseLibraryPage() {
         failed: partial.length,
         categoryId: targetCategoryId,
       });
-      if (igMarkExercises && createdList.length === 1) {
+      if (markExercises && createdList.length === 1) {
         setIgDialogOpen(false);
         setSegmentsExerciseId(createdList[0].id);
       }
-      if (createdList.length > 0 && !igMarkExercises) {
+      if (createdList.length > 0 && !markExercises) {
         const toCompress: LibraryExercise[] = createdList.map((c: any) => ({
           id: c.id,
           name: c.name,
@@ -1061,7 +1067,7 @@ export default function ExerciseLibraryPage() {
     } catch (e) {
       clearInterval(progressTimer);
       console.error(e);
-      const msg = (e as Error)?.message || 'Erro ao importar do Instagram';
+      const msg = (e as Error)?.message || `Erro ao importar do ${sourceLabel}`;
       setIgError(msg);
       toast.error(msg);
     } finally {
@@ -1564,6 +1570,7 @@ export default function ExerciseLibraryPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
+                  setImportSource(null);
                   setIgUrl('');
                   setIgNamePrefix('');
                   setIgCategoryChoice(
@@ -1581,15 +1588,11 @@ export default function ExerciseLibraryPage() {
                   setIgResult(null);
                   setIgDialogOpen(true);
                 }}
-                title="Importar vídeos de um post do Instagram"
+                title="Importar vídeos do YouTube ou Instagram"
               >
-                <Instagram className="h-4 w-4 mr-1" />
-                Instagram
+                <Film className="h-4 w-4 mr-1" />
+                Importar vídeo
               </Button>
-              <YoutubeImportDialog
-                categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-                defaultCategoryId={filterCategory !== ALL_CATEGORIES && filterCategory !== NO_CATEGORY ? filterCategory : null}
-              />
               <Button onClick={() => {
                 setEditingExercise(null);
                 setDialogOpen(true);
@@ -2583,7 +2586,7 @@ export default function ExerciseLibraryPage() {
         open={!!segmentsExerciseId}
         onOpenChange={(o) => { if (!o) setSegmentsExerciseId(null); }}
       />
-      {/* Instagram import dialog */}
+      {/* Shared YouTube / Instagram import dialog */}
       <Dialog
         open={igDialogOpen}
         onOpenChange={(open) => {
@@ -2598,9 +2601,9 @@ export default function ExerciseLibraryPage() {
       >
         <DialogContent className="flex max-h-[90dvh] min-w-0 flex-col gap-0 overflow-hidden p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader className="shrink-0 px-6 pb-3 pt-6 pr-12">
-            <DialogTitle>Importar do Instagram</DialogTitle>
+            <DialogTitle>Importar vídeo</DialogTitle>
             <DialogDescription>
-              Cole a URL de um post ou reel público. Se for carrossel, todos os vídeos serão importados.
+              {importSource === 'youtube' ? 'YouTube · Vídeo ou Short público' : importSource === 'instagram' ? 'Instagram · Post, reel ou carrossel público' : 'De onde será o vídeo?'}
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4">
@@ -2608,8 +2611,8 @@ export default function ExerciseLibraryPage() {
             // Tela de resultado final (sucesso)
             <div className="py-2 space-y-3">
               <div className="flex flex-col items-center text-center gap-2">
-                <div className="rounded-full bg-green-500/15 p-3">
-                  <CheckCircle2 className="h-8 w-8 text-green-600 dark:text-green-500" />
+                <div className="rounded-full bg-primary/10 p-3">
+                  <CheckCircle2 className="h-8 w-8 text-primary" />
                 </div>
                 <p className="text-base font-semibold">
                   {igResult.created} vídeo(s) importado(s) com sucesso
@@ -2651,10 +2654,23 @@ export default function ExerciseLibraryPage() {
           ) : (
             <>
               <div className="space-y-3">
+                <div className="grid min-w-0 grid-cols-2 gap-2" role="group" aria-label="Origem do vídeo">
+                  {(['youtube', 'instagram'] as const).map((source) => (
+                    <Button key={source} variant={importSource === source ? 'default' : 'outline'} className="min-w-0" aria-pressed={importSource === source} disabled={igImporting} onClick={() => {
+                      if (importSource !== source) { setIgUrl(''); setIgError(null); }
+                      setImportSource(source);
+                    }}>
+                      {source === 'youtube' ? <Youtube className="mr-2 h-4 w-4 shrink-0" /> : <Instagram className="mr-2 h-4 w-4 shrink-0" />}
+                      {source === 'youtube' ? 'YouTube' : 'Instagram'}
+                    </Button>
+                  ))}
+                </div>
+                {importSource && <>
                 <div className="space-y-2">
-                  <Label>URL do post</Label>
+                  <Label htmlFor="video-import-url">Link do vídeo</Label>
                   <Input
-                    placeholder="https://www.instagram.com/p/..."
+                    id="video-import-url"
+                    placeholder={importSource === 'youtube' ? 'https://youtube.com/watch?v=... ou /shorts/...' : 'https://www.instagram.com/p/...'}
                     value={igUrl}
                     onChange={(e) => setIgUrl(e.target.value)}
                     disabled={igImporting}
@@ -2669,7 +2685,7 @@ export default function ExerciseLibraryPage() {
                     disabled={igImporting}
                   />
                   <p className="text-xs text-muted-foreground">
-                    Se vier mais de um vídeo, será numerado: "Nome (1)", "Nome (2)"...
+                    {importSource === 'youtube' ? 'Se vazio, usa o título do vídeo.' : 'Carrosséis: "Nome (1)", "Nome (2)"...'}
                   </p>
                 </div>
                 <div className="space-y-2">
@@ -2686,7 +2702,7 @@ export default function ExerciseLibraryPage() {
                       <SelectItem value={NO_CATEGORY}>Sem categoria</SelectItem>
                       {orderedCategories.map(({ cat, depth }) => (
                         <SelectItem key={cat.id} value={cat.id}>
-                          <span style={{ paddingLeft: depth * 12 }}>
+                          <span className="break-words">
                             {depth > 0 ? '↳ ' : ''}{cat.name}
                           </span>
                         </SelectItem>
@@ -2721,29 +2737,39 @@ export default function ExerciseLibraryPage() {
                   </p>
                 </div>
 
+                {importSource === 'youtube' && (
+                  <div className="space-y-2">
+                    <Label>Resolução</Label>
+                    <Select value={importQuality} onValueChange={setImportQuality} disabled={igImporting}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>{['360', '480', '720', '1080'].map((quality) => <SelectItem key={quality} value={quality}>{quality}p</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className="flex min-w-0 items-start gap-2">
-                  <Checkbox id="ig-mark-exercises" checked={igMarkExercises} onCheckedChange={(v) => setIgMarkExercises(v === true)} disabled={igImporting} />
+                  <Checkbox id="ig-mark-exercises" checked={importSource === 'youtube' || igMarkExercises} onCheckedChange={(v) => setIgMarkExercises(v === true)} disabled={igImporting || importSource === 'youtube'} />
                   <Label htmlFor="ig-mark-exercises" className="min-w-0 leading-relaxed">Marcar início e fim dos exercícios após importar</Label>
                 </div>
 
                 {/* Configuração do token Apify — visível apenas para o master (pilar). Demais usuários usam o token compartilhado do servidor automaticamente. */}
-                {isMaster && (
+                {(importSource === 'youtube' || isMaster) && (
                   <Collapsible>
                     <CollapsibleTrigger
-                      className="flex w-full items-center justify-between rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm hover:bg-muted/50 transition-colors"
+                      className="flex min-w-0 w-full items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-sm hover:bg-muted/50 transition-colors"
                       disabled={igImporting}
                     >
-                      <span className="flex items-center gap-2">
-                        <Settings className="h-4 w-4" />
-                        Configurar token Apify (avançado)
+                      <span className="flex min-w-0 items-center gap-2 text-left">
+                        <Settings className="h-4 w-4 shrink-0" />
+                        {importSource === 'youtube' ? 'Configurar chave RapidAPI' : 'Configurar token Apify'}
                       </span>
                       <ChevronDown className="h-4 w-4" />
                     </CollapsibleTrigger>
                     <CollapsibleContent className="pt-3">
-                      <ApifySettingsCard />
+                      {importSource === 'youtube' ? <RapidApiSettingsCard /> : <ApifySettingsCard />}
                     </CollapsibleContent>
                   </Collapsible>
                 )}
+                </>}
               </div>
 
               {/* Barra de progresso durante o import */}
@@ -2792,6 +2818,7 @@ export default function ExerciseLibraryPage() {
                     setIgNamePrefix('');
                     setIgExtras([]);
                     setIgImportedVideos([]);
+                    setImportSource(null);
                   }}
                 >
                   Importar outro
@@ -2815,11 +2842,11 @@ export default function ExerciseLibraryPage() {
                 >
                   Cancelar
                 </Button>
-                <Button onClick={runInstagramImport} disabled={igImporting || !igUrl.trim()}>
+                <Button onClick={runVideoImport} disabled={igImporting || !importSource || !igUrl.trim() || (igCategoryChoice === NEW_CATEGORY && !igNewCategoryName.trim())}>
                   {igImporting ? (
                     <><Loader2 className="h-4 w-4 mr-1 animate-spin" /> Importando...</>
                   ) : (
-                    <><Instagram className="h-4 w-4 mr-1" /> Importar</>
+                    <><Download className="h-4 w-4 mr-1" /> Importar</>
                   )}
                 </Button>
               </>

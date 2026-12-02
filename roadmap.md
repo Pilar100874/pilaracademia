@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Unificar importação YouTube/Instagram com criação de categoria e equipamentos extras; verificar celular/tablet.
+
 - [x] Revisar totais importados do Samsung Health e incluir distância e duração de atividade, com confirmação e histórico (validação no aparelho requer novo APK).
 
 - [x] Ampliar PDF e link de compartilhamento profissional com todos os registros pessoais relevantes e validar o acesso temporário.

@@ -1,0 +1,10 @@
+export type VideoImportSource = 'youtube' | 'instagram';
+
+export function buildVideoImportRequest(source: VideoImportSource, values: {
+  url: string; name: string; categoryId: string | null; quality: string; markExercises: boolean;
+}) {
+  const common = { url: values.url.trim(), category_id: values.categoryId };
+  return source === 'youtube'
+    ? { functionName: 'import-youtube', body: { ...common, name: values.name.trim() || undefined, quality: values.quality } }
+    : { functionName: 'import-instagram', body: { ...common, name_prefix: values.name.trim() || undefined, mark_exercises: values.markExercises } };
+}
