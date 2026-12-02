@@ -135,6 +135,12 @@
     --input: 0 0% 25%;
   }
 
+  .recipe-player video::-webkit-media-controls-mute-button,
+  .recipe-player video::-webkit-media-controls-volume-slider,
+  .recipe-player video::-webkit-media-controls-volume-control-container {
+    display: none;
+  }
+
   * {
     @apply border-border;
   }
