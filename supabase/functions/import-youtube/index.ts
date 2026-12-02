@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
     const isMaster = (roleRows ?? []).some((r: { role: string }) => r.role === "master_admin");
 
     // 1) Pede o link direto do MP4
-    const apiUrl = `https://${HOST}/YouTube?url=${
+    const apiUrl = `https://${HOST}/?url=${
       encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)
     }&farmat=${quality ?? "720"}`;
     const apiRes = await fetch(apiUrl, {
