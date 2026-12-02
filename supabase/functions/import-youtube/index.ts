@@ -94,10 +94,23 @@ Deno.serve(async (req) => {
     if (buf.byteLength < 1024) return json(502, { error: "Vídeo vazio." });
 
     const path = `${userId}/youtube-${videoId}-${Date.now()}.mp4`;
-    const { error: upErr } = await admin.storage
-      .from("exercise-videos")
-      .upload(path, buf, { contentType: "video/mp4", upsert: false });
-    if (upErr) return json(500, { error: `Falha ao salvar: ${upErr.message}` });
+    const blob = new Blob([buf], { type: "video/mp4" });
+    let upErr: { message: string } | null = null;
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      const { error } = await admin.storage
+        .from("exercise-videos")
+        .upload(path, blob, { contentType: "video/mp4", upsert: true });
+      upErr = error;
+      if (!error) break;
+      console.error(`upload attempt ${attempt} (${buf.byteLength} bytes): ${error.message}`);
+      await new Promise((r) => setTimeout(r, 1500 * attempt));
+    }
+    if (upErr) {
+      return json(503, {
+        error: "O armazenamento não respondeu ao salvar o vídeo. Tente de novo em instantes ou escolha uma resolução menor.",
+        details: upErr.message,
+      });
+    }
     const { data: pub } = admin.storage.from("exercise-videos").getPublicUrl(path);
 
     const { data: ex, error: insErr } = await admin
