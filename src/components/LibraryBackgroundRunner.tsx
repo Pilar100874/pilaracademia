@@ -72,7 +72,7 @@ export function LibraryBackgroundRunner() {
     const hashA = getAttempts('lib-bg-hash-attempts');
 
     const hasPending =
-      processableExercises.some((ex) => ex.video_type === 'upload' && !!ex.video_url && !ex.video_optimized_at && !optA.has(ex.id)) ||
+      processableExercises.some((ex) => ex.video_type === 'upload' && !!ex.video_url && !ex.video_optimized_at && !ex.is_full_video && !optA.has(ex.id)) ||
       processableExercises.some(
         (ex) =>
           (!ex.body_analyzed_at || !ex.mobility_analysis) &&
@@ -139,7 +139,7 @@ export function LibraryBackgroundRunner() {
       const cached = queryClient.getQueryData<LibraryExercise[]>(['exercise-library', user.id]) ?? processableExercises;
       const fresh1 = cached.filter((ex) => !ex.is_global || isMaster || ex.user_id === user.id);
       const optQueue = fresh1.filter(
-        (ex) => ex.video_type === 'upload' && !!ex.video_url && !ex.video_optimized_at && !optAttempts.has(ex.id),
+        (ex) => ex.video_type === 'upload' && !!ex.video_url && !ex.video_optimized_at && !ex.is_full_video && !optAttempts.has(ex.id),
       );
       const aiQueue = allowed
         ? fresh1.filter(

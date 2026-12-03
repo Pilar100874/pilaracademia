@@ -42,6 +42,8 @@ interface VideoPreviewDialogProps {
   bodyAnalysis?: Record<string, number> | null;
   aestheticAnalysis?: Record<string, number> | null;
   mobilityAnalysis?: Record<string, number> | null;
+  /** Full videos keep their sound. */
+  withAudio?: boolean;
 }
 
 /**
@@ -73,6 +75,7 @@ export function VideoPreviewDialog({
   onToggleExtra,
   bodyAnalysis,
   aestheticAnalysis,
+  withAudio,
   mobilityAnalysis,
 }: VideoPreviewDialogProps) {
   useEffect(() => {
@@ -99,6 +102,7 @@ export function VideoPreviewDialog({
         <div className="absolute inset-0 flex items-center justify-center bg-black overflow-hidden z-0">
           <ExerciseVideoPlayer
             key={videoUrl}
+            withAudio={withAudio}
             videoType={videoType}
             videoUrl={videoUrl}
             startSeconds={startSeconds}

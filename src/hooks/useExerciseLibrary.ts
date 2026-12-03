@@ -17,6 +17,7 @@ export interface LibraryExercise {
   video_url: string | null;
   video_optimized_at: string | null;
   video_hash: string | null;
+  is_full_video?: boolean;
   video_start_seconds: number | null;
   video_end_seconds: number | null;
   /** True when this exercise belongs to the shared global library (managed by master). */

@@ -14,6 +14,7 @@ import { useFieldError, validateRequired } from '@/lib/formValidation';
 import { WizardStepper, WizardFooter } from '@/components/WizardShell';
 
 import { useExerciseLibrary } from '@/hooks/useExerciseLibrary';
+import { isAiEligibleExercise } from '@/lib/fullVideo';
 import { useExerciseCategories } from '@/hooks/useExerciseCategories';
 import { ExtrasPicker } from '@/components/ExtrasPicker';
 import { useExerciseExtras } from '@/hooks/useExerciseExtras';
@@ -230,8 +231,9 @@ export function AIWorkoutDialog({ open, onOpenChange, initialPrompt, initialName
     return result;
   }, [categories]);
 
-  const sourceFiltered =
-    source === 'mine' ? personalOnly : source === 'global' ? globalExercises : exercises;
+  const sourceFiltered = (
+    source === 'mine' ? personalOnly : source === 'global' ? globalExercises : exercises
+  ).filter(isAiEligibleExercise);
 
   const filteredExercises = sourceFiltered.filter((ex) => {
     const matchesCat =

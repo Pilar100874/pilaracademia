@@ -8,6 +8,7 @@ import { useFieldError, validateRequired } from '@/lib/formValidation';
 import { WizardStepper, WizardFooter } from '@/components/WizardShell';
 
 import { useExerciseLibrary } from '@/hooks/useExerciseLibrary';
+import { isAiEligibleExercise } from '@/lib/fullVideo';
 import { useExerciseCategories } from '@/hooks/useExerciseCategories';
 import { ExtrasPicker } from '@/components/ExtrasPicker';
 import { useWorkoutPlans } from '@/hooks/useWorkoutPlans';
@@ -107,7 +108,7 @@ export function RandomWorkoutDialog({ open, onOpenChange }: RandomWorkoutDialogP
   // Pool by classification (and optional category filter)
   const pool = useMemo(() => {
     if (bodyKeys.size === 0 && aestheticKeys.size === 0 && mobilityKeys.size === 0) return [];
-    let p = exercises.filter((ex) => matchScore(ex) > 0);
+    let p = exercises.filter((ex) => isAiEligibleExercise(ex) && matchScore(ex) > 0);
     if (selectedCategoryIds.length > 0) {
       p = p.filter((ex) => (ex.category_ids || []).some((id) => selectedCategoryIds.includes(id)));
     }

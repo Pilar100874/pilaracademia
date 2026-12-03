@@ -22,6 +22,8 @@ export interface PendingUploadMeta {
   noRecompress?: boolean;
   /** Full video waits for the shared segment editor before AI analysis. */
   markForSegmentation?: boolean;
+  /** Keep the whole video with audio, skip analysis and AI workout use. */
+  fullVideo?: boolean;
 }
 
 export interface PendingUploadRecord {

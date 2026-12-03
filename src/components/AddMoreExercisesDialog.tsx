@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useWorkoutPlans, WorkoutPlan, WorkoutExercise } from '@/hooks/useWorkoutPlans';
 import { useExerciseLibrary } from '@/hooks/useExerciseLibrary';
+import { isAiEligibleExercise } from '@/lib/fullVideo';
 import { LazyVideoPreview } from '@/components/LazyVideoPreview';
 
 interface Props {
@@ -128,7 +129,7 @@ export function AddMoreExercisesDialog({ open, onOpenChange, plan, exercises }: 
     const n = Math.max(1, Math.min(20, parseInt(count || '0', 10) || 0));
     if (!text) { toast.error('Descreva o novo objetivo.'); return; }
     const used = new Set(exercises.map((e) => e.exercise_library_id).filter(Boolean));
-    const pool = allExercises.filter((ex) => !used.has(ex.id));
+    const pool = allExercises.filter((ex) => isAiEligibleExercise(ex) && !used.has(ex.id));
     if (!pool.length) { toast.error('Não há exercícios disponíveis na biblioteca.'); return; }
     setBusy(true);
     try {

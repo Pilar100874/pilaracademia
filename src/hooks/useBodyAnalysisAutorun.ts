@@ -82,6 +82,7 @@ export function useBodyAnalysisAutorun(exercises: LibraryExercise[]) {
         !!ex.video_url &&
         !!ex.video_type &&
         ex.video_type !== 'instagram' &&
+        !ex.is_full_video &&
         !failed.has(ex.id)
     );
 

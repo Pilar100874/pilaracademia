@@ -67,7 +67,7 @@ export function PendingUploadRunner() {
             if (ok === 'duplicate') duplicates++;
             else {
               success++;
-              if (rec.meta.markForSegmentation) {
+              if (rec.meta.markForSegmentation && !rec.meta.fullVideo) {
                 await queryClient.invalidateQueries({ queryKey: ['exercise-library'] });
                 window.dispatchEvent(new CustomEvent(UPLOAD_READY_FOR_SEGMENTS_EVENT, { detail: { exerciseId: ok } }));
               }
@@ -114,7 +114,7 @@ async function processRecord(
   });
 
   let toUpload: File = original;
-  if (!rec.meta.noRecompress && original.type.startsWith('video/')) {
+  if (!rec.meta.noRecompress && !rec.meta.fullVideo && original.type.startsWith('video/')) {
     try {
       toUpload = await compressVideoFile(original);
     } catch {
@@ -175,7 +175,7 @@ async function processRecord(
     name = candidate;
   }
 
-  const optimized = rec.meta.noRecompress || toUpload !== original;
+  const optimized = rec.meta.noRecompress || !!rec.meta.fullVideo || toUpload !== original;
 
   const { data: created, error } = await supabase
     .from('exercise_library')
@@ -194,7 +194,8 @@ async function processRecord(
       category_id: rec.meta.categoryId ?? null,
       is_global: !!rec.meta.isGlobal,
       is_gif: !!rec.meta.isGif,
-      skip_ai_analysis: !!rec.meta.markForSegmentation,
+      skip_ai_analysis: !!rec.meta.markForSegmentation || !!rec.meta.fullVideo,
+      is_full_video: !!rec.meta.fullVideo,
       clinic_id: null,
     } as never)
     .select('id')

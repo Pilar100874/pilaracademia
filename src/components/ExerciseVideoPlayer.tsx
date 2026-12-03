@@ -11,6 +11,8 @@ interface Props {
   className?: string;
   autoPlay?: boolean;
   loop?: boolean;
+  /** Unmuted with controls (full videos with audio). */
+  withAudio?: boolean;
 }
 
 // Lazy-load the YouTube IFrame API once
@@ -49,6 +51,7 @@ export function ExerciseVideoPlayer({
   className,
   autoPlay = false,
   loop = false,
+  withAudio = false,
 }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const ytContainerRef = useRef<HTMLDivElement>(null);
@@ -281,10 +284,10 @@ export function ExerciseVideoPlayer({
         ref={videoRef}
         src={freshVideoUrl}
         autoPlay={autoPlay}
-        muted
+        muted={!withAudio}
         playsInline
         preload="metadata"
-        controls={!autoPlay}
+        controls={withAudio || !autoPlay}
         onLoadedData={() => setRetryKey(0)}
         onError={() => setRetryKey((key) => (key < 2 ? key + 1 : key))}
         onContextMenu={(e) => e.preventDefault()}

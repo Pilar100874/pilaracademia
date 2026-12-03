@@ -134,6 +134,7 @@ export default function ExerciseLibraryPage() {
   const [newBulkCategoryName, setNewBulkCategoryName] = useState('');
   const [bulkExtras, setBulkExtras] = useState<string[]>([]);
   const [bulkMarkExercises, setBulkMarkExercises] = useState(true);
+  const [bulkFullVideo, setBulkFullVideo] = useState(false);
   const bulkInputRef = useRef<HTMLInputElement>(null);
   const gifInputRef = useRef<HTMLInputElement>(null);
   const [gifConverting, setGifConverting] = useState<{ done: number; total: number } | null>(null);
@@ -1160,7 +1161,8 @@ export default function ExerciseLibraryPage() {
             isGif,
             isGlobal: isGif ? true : isMaster,
             noRecompress: !!(file as any).__noRecompress,
-            markForSegmentation: shouldSegmentUpload(file.type, bulkMarkExercises),
+            markForSegmentation: shouldSegmentUpload(file.type, bulkMarkExercises && !bulkFullVideo),
+            fullVideo: bulkFullVideo && file.type.startsWith('video/') && !isGif,
           },
         };
       }),
@@ -1874,6 +1876,11 @@ export default function ExerciseLibraryPage() {
                           </span>
                         )}
                       </div>
+                      {exercise.is_full_video && (
+                        <span className="inline-flex items-center text-[10px] px-1.5 py-0.5 rounded border border-border text-muted-foreground">
+                          Vídeo completo · fora da IA
+                        </span>
+                      )}
                       <ClassificationBadges
                         body={exercise.body_analysis}
                         mobility={exercise.mobility_analysis}
@@ -2068,6 +2075,7 @@ export default function ExerciseLibraryPage() {
             videoUrl={videoPreview?.video_url}
             startSeconds={videoPreview?.video_start_seconds}
             endSeconds={videoPreview?.video_end_seconds}
+            withAudio={!!videoPreview?.is_full_video}
             onPrev={() => goTo(-1)}
             onNext={() => goTo(1)}
             hasPrev={currentIndex > 0}
@@ -2298,6 +2306,21 @@ export default function ExerciseLibraryPage() {
               <Checkbox id="device-mark-exercises" checked={bulkMarkExercises} onCheckedChange={(v) => setBulkMarkExercises(v === true)} />
               <Label htmlFor="device-mark-exercises" className="leading-relaxed">Marcar início e fim dos exercícios após importar</Label>
             </div>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id="device-full-video"
+                checked={bulkFullVideo}
+                onCheckedChange={(v) => {
+                  const on = v === true;
+                  setBulkFullVideo(on);
+                  if (on) setBulkMarkExercises(false);
+                }}
+              />
+              <Label htmlFor="device-full-video" className="leading-relaxed">
+                Salvar vídeo completo com áudio, sem análise
+                <span className="block text-xs font-normal text-muted-foreground">Não será usado na criação de treinos por IA.</span>
+              </Label>
+            </div>
           </div>
           <DialogFooter className="shrink-0 border-t px-6 py-4">
             <Button
@@ -2316,7 +2339,7 @@ export default function ExerciseLibraryPage() {
                 bulkCategoryChoice === NEW_CATEGORY && !newBulkCategoryName.trim()
               }
             >
-              {bulkMarkExercises ? 'Importar e marcar exercícios' : 'Enviar'}
+              {bulkMarkExercises && !bulkFullVideo ? 'Importar e marcar exercícios' : 'Enviar'}
             </Button>
           </DialogFooter>
         </DialogContent>
