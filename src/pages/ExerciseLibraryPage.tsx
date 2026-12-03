@@ -60,7 +60,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Plus, Search, Dumbbell, Edit, Trash2, ImageIcon, ArrowLeft, Tag, Upload, Download, Loader2, CheckSquare, X, FolderInput, Pencil, FolderPlus, Instagram, KeyRound, ExternalLink, CheckCircle2, FileImage } from 'lucide-react';
+import { Plus, Search, Dumbbell, Edit, Trash2, ImageIcon, ArrowLeft, Tag, Upload, Download, Loader2, CheckSquare, X, FolderInput, Pencil, FolderPlus, Instagram, KeyRound, ExternalLink, CheckCircle2, FileImage, LayoutGrid, List } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -72,6 +72,18 @@ import { enqueueUploads, shouldSegmentUpload, UPLOAD_READY_FOR_SEGMENTS_EVENT } 
 const ALL_CATEGORIES = '__all__';
 const NO_CATEGORY = '__none__';
 const NEW_CATEGORY = '__new__';
+
+// Modo de exibição da Biblioteca (cards ou lista). Persiste entre visitas.
+const LIBRARY_VIEW_MODE_KEY = 'pilar:library-view-mode';
+type LibraryViewMode = 'card' | 'list';
+
+const readLibraryViewMode = (): LibraryViewMode => {
+  try {
+    return localStorage.getItem(LIBRARY_VIEW_MODE_KEY) === 'list' ? 'list' : 'card';
+  } catch {
+    return 'card';
+  }
+};
 
 const hasWebmUrl = (url?: string | null) =>
   !!url && lowerNoQuery(url).endsWith('.webm');
@@ -114,6 +126,15 @@ export default function ExerciseLibraryPage() {
   const { addWork, tick, remove: removeBgJob } = useBackgroundProgress();
 
   const [activeTab, setActiveTab] = useState<'mine' | 'global' | 'full' | 'gif'>('mine');
+  const [viewMode, setViewMode] = useState<LibraryViewMode>(readLibraryViewMode);
+  // Guarda o modo de exibição escolhido (cards ou lista) para a próxima visita.
+  useEffect(() => {
+    try {
+      localStorage.setItem(LIBRARY_VIEW_MODE_KEY, viewMode);
+    } catch {
+      /* armazenamento indisponível — segue sem persistir */
+    }
+  }, [viewMode]);
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>(ALL_CATEGORIES);
   const [bodyFilter, setBodyFilter] = useState<BodyAnalysisFilterValue>(EMPTY_BODY_FILTER);
@@ -1648,14 +1669,44 @@ export default function ExerciseLibraryPage() {
 
       {/* Search + Filter (sticky) */}
       <div className="sticky top-0 z-20 bg-background border-b px-4 py-3 space-y-2 shadow-sm">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar exercício..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Buscar exercício..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            <div
+              className="flex shrink-0 items-center gap-0.5 rounded-md border border-border bg-card p-0.5"
+              role="group"
+              aria-label="Modo de exibição"
+            >
+              <Button
+                type="button"
+                size="icon"
+                variant={viewMode === 'card' ? 'secondary' : 'ghost'}
+                className="h-8 w-8"
+                aria-pressed={viewMode === 'card'}
+                title="Ver em cards"
+                onClick={() => setViewMode('card')}
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+                className="h-8 w-8"
+                aria-pressed={viewMode === 'list'}
+                title="Ver em lista"
+                onClick={() => setViewMode('list')}
+              >
+                <List className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <Tag className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -1826,6 +1877,158 @@ export default function ExerciseLibraryPage() {
                 Criar Exercício
               </Button>
             )}
+          </div>
+        ) : viewMode === 'list' ? (
+          <div className="divide-y divide-border overflow-hidden rounded-md border border-border bg-card">
+            {filteredExercises.map((exercise) => {
+              const firstImage = getFreshMediaUrl(exercise.image_urls?.[0]);
+              const hasVideo = !!exercise.video_url && !!exercise.video_type;
+              const categoryName = exercise.category_id
+                ? categoryNameMap.get(exercise.category_id)
+                : null;
+
+              const isSelected = selectedIds.has(exercise.id);
+              const mediaClickable = !selectionMode && (firstImage || hasVideo);
+
+              return (
+                <div
+                  key={exercise.id}
+                  onClick={selectionMode ? () => toggleSelected(exercise.id) : undefined}
+                  className={`flex items-center gap-3 px-3 py-2.5 transition-colors ${
+                    selectionMode ? 'cursor-pointer' : ''
+                  } ${isSelected ? 'bg-primary/5' : 'hover:bg-muted/40'}`}
+                >
+                  {selectionMode && (
+                    <Checkbox
+                      checked={isSelected}
+                      onCheckedChange={() => toggleSelected(exercise.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="shrink-0"
+                    />
+                  )}
+
+                  <div
+                    className={`relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted/40 ${
+                      mediaClickable ? 'cursor-pointer' : ''
+                    }`}
+                    onClick={(e) => {
+                      if (selectionMode) return;
+                      e.stopPropagation();
+                      if (hasVideo) {
+                        setVideoPreview(exercise);
+                      } else if (exercise.image_urls?.length) {
+                        setZoomExercise(exercise);
+                      }
+                    }}
+                  >
+                    {firstImage ? (
+                      <img
+                        src={firstImage}
+                        alt={exercise.name}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-contain"
+                      />
+                    ) : hasVideo ? (
+                      <LazyVideoPreview
+                        videoType={exercise.video_type}
+                        videoUrl={exercise.video_url}
+                        startSeconds={exercise.video_start_seconds}
+                        endSeconds={exercise.video_end_seconds}
+                        className="h-full w-full"
+                        objectFit="contain"
+                        iconSize="sm"
+                      />
+                    ) : (
+                      <Dumbbell className="h-5 w-5 text-muted-foreground" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className="truncate text-sm font-medium leading-tight"
+                      title={exercise.name}
+                    >
+                      {exercise.name}
+                    </p>
+                    {(categoryName || exercise.is_full_video) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        {categoryName && (
+                          <span className="inline-flex max-w-full items-center truncate text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+                            {categoryName}
+                          </span>
+                        )}
+                        {exercise.is_full_video && (
+                          <span className="inline-flex items-center text-[10px] px-1.5 py-0.5 rounded border border-border text-muted-foreground">
+                            Vídeo completo · fora da IA
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <ClassificationBadges
+                      body={exercise.body_analysis}
+                      mobility={exercise.mobility_analysis}
+                      aesthetic={exercise.aesthetic_analysis}
+                      perDimension={2}
+                      className="pt-1"
+                    />
+                  </div>
+
+                  {!selectionMode && (
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {exercise.video_type === 'upload' && !!exercise.video_url && (isMaster || exercise.user_id === user?.id) && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          title="Marcar exercícios do vídeo (início e fim)"
+                          onClick={(e) => { e.stopPropagation(); setSegmentsExerciseId(exercise.id); }}
+                        >
+                          <Scissors className="h-4 w-4" />
+                        </Button>
+                      )}
+                      {exercise.video_type === 'instagram' && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-primary hover:text-primary"
+                          title="Importar vídeo do Instagram para o storage (mais rápido)"
+                          disabled={convertingId === exercise.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleConvertInstagram(exercise);
+                          }}
+                        >
+                          {convertingId === exercise.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="h-4 w-4" />
+                          )}
+                        </Button>
+                      )}
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        title="Editar exercício"
+                        onClick={(e) => { e.stopPropagation(); handleEdit(exercise); }}
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-destructive hover:text-destructive"
+                        title="Excluir exercício"
+                        onClick={(e) => { e.stopPropagation(); handleDelete(exercise); }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
