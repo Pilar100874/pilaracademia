@@ -1173,13 +1173,13 @@ export default function ExerciseLibraryPage() {
       (f) => !f.type.startsWith('video/') && !isGifFile(f),
     );
     invalid.forEach((f) => toast.error(`${f.name}: não é um vídeo`));
-    const tooBig = files.filter((f) => f.size > 50 * 1024 * 1024);
-    tooBig.forEach((f) => toast.error(`${f.name}: maior que 50 MB`));
+    const tooBig = files.filter((f) => f.size > 500 * 1024 * 1024);
+    tooBig.forEach((f) => toast.error(`${f.name}: maior que 500 MB`));
 
     const valid = files.filter(
       (f) =>
         (f.type.startsWith('video/') || isGifFile(f)) &&
-        f.size <= 50 * 1024 * 1024,
+        f.size <= 500 * 1024 * 1024,
     );
     if (!valid.length) return;
 

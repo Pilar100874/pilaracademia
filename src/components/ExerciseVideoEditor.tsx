@@ -23,7 +23,7 @@ interface Props {
   onChange: (value: ExerciseVideoData) => void;
 }
 
-const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_UPLOAD_BYTES = 500 * 1024 * 1024; // 500 MB
 
 interface TimeInputProps {
   id?: string;
@@ -135,7 +135,7 @@ export function ExerciseVideoEditor({ value, onChange }: Props) {
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      toast.error('Vídeo muito grande (máx 50 MB)');
+      toast.error('Vídeo muito grande (máx 500 MB)');
       return;
     }
     if (!file.type.startsWith('video/')) {
@@ -318,7 +318,7 @@ export function ExerciseVideoEditor({ value, onChange }: Props) {
             <div className="rounded-lg border-2 border-dashed border-muted-foreground/25 bg-muted/50 p-6 text-center space-y-3">
               <VideoIcon className="h-8 w-8 text-muted-foreground mx-auto" />
               <p className="text-sm text-muted-foreground">
-                Envie um vídeo do exercício (MP4, máx 50 MB)
+                Envie um vídeo do exercício (MP4, máx 500 MB)
               </p>
               <Button
                 type="button"
