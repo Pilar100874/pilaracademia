@@ -113,7 +113,7 @@ export default function ExerciseLibraryPage() {
   const analysisProgress: { done: number; total: number; current?: string } | null = null;
   const { addWork, tick, remove: removeBgJob } = useBackgroundProgress();
 
-  const [activeTab, setActiveTab] = useState<'mine' | 'global' | 'gif'>('mine');
+  const [activeTab, setActiveTab] = useState<'mine' | 'global' | 'full' | 'gif'>('mine');
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>(ALL_CATEGORIES);
   const [bodyFilter, setBodyFilter] = useState<BodyAnalysisFilterValue>(EMPTY_BODY_FILTER);
@@ -186,6 +186,7 @@ export default function ExerciseLibraryPage() {
   }, [segmentsExerciseId, deviceSegmentQueue]);
   const [igNamePrefix, setIgNamePrefix] = useState('');
   const [igMarkExercises, setIgMarkExercises] = useState(true);
+  const [importFullVideo, setImportFullVideo] = useState(false);
   const [igImportedVideos, setIgImportedVideos] = useState<{ id: string; name: string }[]>([]);
   const [igCategoryChoice, setIgCategoryChoice] = useState<string>(NO_CATEGORY);
   const [igNewCategoryName, setIgNewCategoryName] = useState('');
@@ -489,8 +490,11 @@ export default function ExerciseLibraryPage() {
     return { orderedCategories: ordered, descendantsMap: descendants };
   }, [scopedCategories]);
 
+  const mineList = exercises.filter((ex) => !ex.is_full_video);
+  const globalList = globalExercises.filter((ex) => !ex.is_full_video);
+  const fullVideoList = [...new Map([...exercises, ...globalExercises].filter((ex) => ex.is_full_video).map((ex) => [ex.id, ex] as const)).values()];
   const sourceList =
-    activeTab === 'global' ? globalExercises : activeTab === 'gif' ? gifExercises : exercises;
+    activeTab === 'global' ? globalList : activeTab === 'full' ? fullVideoList : activeTab === 'gif' ? gifExercises : mineList;
   const filteredExercises = sourceList.filter((ex) => {
     const matchesSearch = ex.name.toLowerCase().includes(search.toLowerCase());
     const primaryCategoryIds = ex.category_id
@@ -858,7 +862,7 @@ export default function ExerciseLibraryPage() {
   const runVideoImport = async () => {
     if (!user || !importSource) return;
     const sourceLabel = importSource === 'youtube' ? 'YouTube' : 'Instagram';
-    const markExercises = importSource === 'youtube' || igMarkExercises;
+    const markExercises = !importFullVideo && (importSource === 'youtube' || igMarkExercises);
     const url = igUrl.trim();
     if (!url) {
       toast.error(`Cole o link do vídeo do ${sourceLabel}`);
@@ -928,7 +932,7 @@ export default function ExerciseLibraryPage() {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
       const request = buildVideoImportRequest(importSource, {
-        url, name: igNamePrefix, categoryId: targetCategoryId, quality: importQuality, markExercises,
+        url, name: igNamePrefix, categoryId: targetCategoryId, quality: importQuality, markExercises, fullVideo: importFullVideo,
       });
       const { data: response, error } = await supabase.functions.invoke(request.functionName, {
         body: request.body,
@@ -1068,7 +1072,7 @@ export default function ExerciseLibraryPage() {
         setIgDialogOpen(false);
         setSegmentsExerciseId(createdList[0].id);
       }
-      if (createdList.length > 0 && !markExercises) {
+      if (createdList.length > 0 && !markExercises && !importFullVideo) {
         const toCompress: LibraryExercise[] = createdList.map((c: any) => ({
           id: c.id,
           name: c.name,
@@ -1413,10 +1417,12 @@ export default function ExerciseLibraryPage() {
             <h1 className="text-xl font-bold break-words line-clamp-2">Biblioteca de Exercícios</h1>
             <p className="text-sm text-muted-foreground">
               {activeTab === 'global'
-                ? `${globalExercises.length} global${globalExercises.length !== 1 ? 'is' : ''}`
+                ? `${globalList.length} global${globalList.length !== 1 ? 'is' : ''}`
+                : activeTab === 'full'
+                ? `${fullVideoList.length} vídeo${fullVideoList.length !== 1 ? 's' : ''} completo${fullVideoList.length !== 1 ? 's' : ''} (fora da IA)`
                 : activeTab === 'gif'
                   ? `${gifExercises.length} GIF${gifExercises.length !== 1 ? 's' : ''} global${gifExercises.length !== 1 ? 'is' : ''}`
-                  : `${exercises.length} exercício${exercises.length !== 1 ? 's' : ''}`}
+                  : `${mineList.length} exercício${mineList.length !== 1 ? 's' : ''}`}
               {isMaster && activeTab !== 'mine' && ' • você é o curador'}
             </p>
           </div>
@@ -1592,13 +1598,14 @@ export default function ExerciseLibraryPage() {
 
         {/* Tabs: Mine / Global */}
         <div className="px-4 pb-2">
-          <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v as 'mine' | 'global' | 'gif'); setFilterCategory(ALL_CATEGORIES); exitSelectionMode(); }}>
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="mine">Meus ({exercises.length})</TabsTrigger>
-              <TabsTrigger value="global" className="flex items-center gap-1.5">
-                <Globe className="h-3.5 w-3.5" />
-                Global ({globalExercises.length})
+          <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v as 'mine' | 'global' | 'full' | 'gif'); setFilterCategory(ALL_CATEGORIES); exitSelectionMode(); }}>
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="mine" className="min-w-0 truncate">Meus ({mineList.length})</TabsTrigger>
+              <TabsTrigger value="global" className="flex min-w-0 items-center gap-1.5">
+                <Globe className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">Global ({globalList.length})</span>
               </TabsTrigger>
+              <TabsTrigger value="full" className="min-w-0 truncate">Completos ({fullVideoList.length})</TabsTrigger>
 
             </TabsList>
           </Tabs>
@@ -2734,8 +2741,15 @@ export default function ExerciseLibraryPage() {
                   </div>
                 )}
                 <div className="flex min-w-0 items-start gap-2">
-                  <Checkbox id="ig-mark-exercises" checked={importSource === 'youtube' || igMarkExercises} onCheckedChange={(v) => setIgMarkExercises(v === true)} disabled={igImporting || importSource === 'youtube'} />
+                  <Checkbox id="ig-mark-exercises" checked={!importFullVideo && (importSource === 'youtube' || igMarkExercises)} onCheckedChange={(v) => setIgMarkExercises(v === true)} disabled={igImporting || importSource === 'youtube' || importFullVideo} />
                   <Label htmlFor="ig-mark-exercises" className="min-w-0 leading-relaxed">Marcar início e fim dos exercícios após importar</Label>
+                </div>
+                <div className="flex min-w-0 items-start gap-2">
+                  <Checkbox id="import-full-video" checked={importFullVideo} onCheckedChange={(v) => setImportFullVideo(v === true)} disabled={igImporting} />
+                  <Label htmlFor="import-full-video" className="min-w-0 leading-relaxed">
+                    Salvar vídeo completo com áudio, sem análise
+                    <span className="block text-xs font-normal text-muted-foreground">Vai para a aba Completos e não é usado na criação de treinos por IA.</span>
+                  </Label>
                 </div>
 
                 {/* Configuração do token Apify — visível apenas para o master (pilar). Demais usuários usam o token compartilhado do servidor automaticamente. */}

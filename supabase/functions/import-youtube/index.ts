@@ -20,6 +20,7 @@ const Body = z.object({
   name: z.string().trim().max(200).optional(),
   quality: z.enum(["360", "480", "720", "1080"]).optional(),
   destination: z.enum(["exercise", "recipe"]).default("exercise"),
+  full_video: z.boolean().optional(),
 });
 
 function extractVideoId(url: string): string | null {
@@ -48,7 +49,7 @@ Deno.serve(async (req) => {
 
     const parsed = Body.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return json(400, { error: parsed.error.flatten().fieldErrors });
-    const { url, category_id, name, quality, destination } = parsed.data;
+    const { url, category_id, name, quality, destination, full_video } = parsed.data;
 
     const videoId = extractVideoId(url);
     if (!videoId) return json(400, { error: "Link do YouTube inválido." });
@@ -145,6 +146,7 @@ Deno.serve(async (req) => {
         is_global: isMaster,
         clinic_id: null,
         skip_ai_analysis: true,
+        ...(full_video ? { is_full_video: true, video_optimized_at: new Date().toISOString() } : {}),
       })
       .select("id, name")
       .single();

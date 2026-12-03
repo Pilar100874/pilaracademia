@@ -22,3 +22,9 @@ test('receitas importadas vão ao destino de receitas sem criar exercícios', ()
     expect(buildVideoImportRequest(source, values).body.destination).toBeUndefined();
   }
 });
+test('vídeo completo pede ao servidor para manter áudio e pular análise', () => {
+  for (const source of ['youtube', 'instagram'] as const) {
+    expect(buildVideoImportRequest(source, { ...values, fullVideo: true }).body).toMatchObject({ full_video: true });
+    expect(buildVideoImportRequest(source, values).body).not.toHaveProperty('full_video');
+  }
+});

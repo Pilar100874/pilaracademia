@@ -9,7 +9,7 @@ import { z } from "npm:zod@3";
 
 const Body = z.object({
   url: z.string().trim().url().max(500), category_id: z.string().uuid().nullable().optional(),
-  name_prefix: z.string().trim().max(200).optional(), mark_exercises: z.boolean().optional(),
+  name_prefix: z.string().trim().max(200).optional(), mark_exercises: z.boolean().optional(), full_video: z.boolean().optional(),
   destination: z.enum(["exercise", "recipe"]).default("exercise"),
   quality: z.enum(["360", "480", "720", "1080"]).optional(),
 });
@@ -164,7 +164,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const parsed = Body.safeParse(body);
     if (!parsed.success) return json(400, { error: "Confira o link, o nome e a categoria do vídeo." });
-    const { url, category_id, name_prefix, mark_exercises, destination, quality } = parsed.data;
+    const { url, category_id, name_prefix, mark_exercises, full_video, destination, quality } = parsed.data;
     if (destination === "recipe" && category_id) {
       const { data: category } = await admin.from("recipe_categories").select("id").eq("id", category_id).eq("user_id", userId).maybeSingle();
       if (!category) return json(400, { error: "Categoria de receita inválida." });
@@ -257,7 +257,7 @@ Deno.serve(async (req) => {
             category_id: category_id || null,
             is_global: isMaster,
             clinic_id: null,
-            ...instagramAnalysisOptions(mark_exercises),
+            ...instagramAnalysisOptions(mark_exercises, full_video),
           })
           .select()
           .single();
