@@ -16,6 +16,8 @@ type ParsedStorageUrl = { bucket: string; path: string };
 /** Extrait bucket + chemin d'une URL publique de bucket privé ; null sinon. */
 export function parsePrivateStorageUrl(url: string | null | undefined): ParsedStorageUrl | null {
   if (!url) return null;
+  // A signed URL stored by mistake would expire: treat it as its canonical form.
+  url = toCanonicalStorageUrl(url) ?? url;
   try {
     const u = new URL(url);
     const idx = u.pathname.indexOf(PUBLIC_PREFIX);

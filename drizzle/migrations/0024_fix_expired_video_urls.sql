@@ -1,0 +1,2 @@
+update public.exercise_library set video_url = regexp_replace(split_part(video_url,'?',1), '/storage/v1/object/sign/', '/storage/v1/object/public/') where video_url like '%/storage/v1/object/sign/%';
+update public.exercise_library set image_urls = (select array_agg(regexp_replace(split_part(x,'?',1),'/storage/v1/object/sign/','/storage/v1/object/public/')) from unnest(image_urls) x) where array_to_string(image_urls,' ') like '%/object/sign/%';

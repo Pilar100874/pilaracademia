@@ -217,6 +217,9 @@ export function useExerciseLibrary() {
       category_id?: string | null;
     }) => {
       const { id, ...updateData } = data;
+      // Never persist an expiring signed URL: store the stable canonical form.
+      if (updateData.video_url !== undefined) updateData.video_url = toCanonicalStorageUrl(updateData.video_url);
+      if (updateData.image_urls) updateData.image_urls = updateData.image_urls.map((u) => toCanonicalStorageUrl(u) ?? u);
       const { error } = await supabase
         .from('exercise_library')
         .update(updateData as never)
