@@ -68,6 +68,13 @@ async function fetchInstagramVideos(
           "Token Apify inválido ou expirado. Verifique se ele começa com 'apify_api_' e foi copiado de console.apify.com → Settings → Integrations. Remova o token pessoal nas configurações para usar o token padrão do servidor.",
       };
     }
+    if (res.status === 402 || res.status === 429) {
+      console.error(`Apify [${res.status}]: ${txt.slice(0, 300)}`);
+      return {
+        videos: [],
+        error: "O limite gratuito do Apify (serviço que baixa do Instagram) acabou. Aguarde a renovação mensal ou aumente o plano no Apify e tente de novo.",
+      };
+    }
     return {
       videos: [],
       error: `Apify HTTP ${res.status}: ${txt.slice(0, 250)}`,
