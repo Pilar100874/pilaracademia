@@ -68,35 +68,45 @@ Deno.serve(async (req) => {
     const { data: roleRows } = await admin.from("user_roles").select("role").eq("user_id", userId);
     const isMaster = (roleRows ?? []).some((r: { role: string }) => r.role === "master_admin");
 
-    // 1) Pede o link direto do MP4; se o serviço falhar na resolução pedida, tenta resoluções menores
+    // 1) Pede o link direto do MP4. Primeiro no "YouTube to Mp4/Mp3" (cota gratuita maior);
+    //    se não estiver assinado ou falhar, usa o serviço antigo como reserva.
     const wanted = quality ?? "720";
-    const order = ["1080", "720", "480", "360"];
-    // No máximo uma tentativa extra, para não gastar a cota mensal do RapidAPI.
-    const tries = order.slice(Math.max(0, order.indexOf(wanted))).slice(0, 2);
+    const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
     let info: Record<string, unknown> | null = null;
     let fileUrl: string | undefined;
-    for (const q of tries) {
-      const apiUrl = `https://${HOST}/?url=${
-        encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)
-      }&farmat=${q}`;
-      const apiRes = await fetch(apiUrl, {
-        headers: { "x-rapidapi-key": rapidKey, "x-rapidapi-host": HOST },
-      });
-      if (!apiRes.ok) {
-        const txt = await apiRes.text().catch(() => "");
-        console.error(`RapidAPI [${apiRes.status}] q=${q}: ${txt}`);
-        if (apiRes.status === 403 || apiRes.status === 401) {
-          return json(502, { error: "Chave do RapidAPI inválida ou sem assinatura do serviço de download do YouTube." });
+    let quotaHit = false;
+    let authFail = 0;
+
+    const primary = await fetchFromYtMp4Mp3(rapidKey, videoId, watchUrl, wanted);
+    if (primary.status === "ok") { fileUrl = primary.url; info = { title: primary.title }; }
+    else if (primary.status === "quota") quotaHit = true;
+    else if (primary.status === "auth") authFail++;
+
+    if (!fileUrl) {
+      const order = ["1080", "720", "480", "360"];
+      const tries = order.slice(Math.max(0, order.indexOf(wanted))).slice(0, 2);
+      for (const q of tries) {
+        const apiRes = await fetch(`https://${HOST}/?url=${encodeURIComponent(watchUrl)}&farmat=${q}`, {
+          headers: { "x-rapidapi-key": rapidKey, "x-rapidapi-host": HOST },
+        });
+        if (!apiRes.ok) {
+          const txt = await apiRes.text().catch(() => "");
+          console.error(`RapidAPI reserva [${apiRes.status}] q=${q}: ${txt.slice(0, 300)}`);
+          if (apiRes.status === 403 || apiRes.status === 401) { authFail++; break; }
+          if (apiRes.status === 429) { quotaHit = true; break; }
+          continue;
         }
-        if (apiRes.status === 429) {
-          return json(502, { error: "Sua cota do RapidAPI acabou. Aguarde a renovação do plano gratuito ou assine um plano maior no RapidAPI e tente de novo." });
-        }
-        continue;
+        info = await apiRes.json().catch(() => null) as Record<string, unknown> | null;
+        const u = info?.url ?? info?.link ?? info?.download_url;
+        if (typeof u === "string" && u) { fileUrl = u; break; }
+        console.error(`RapidAPI reserva sem url q=${q}:`, JSON.stringify(info).slice(0, 500));
       }
-      info = await apiRes.json().catch(() => null) as Record<string, unknown> | null;
-      const u = info?.url ?? info?.link ?? info?.download_url;
-      if (typeof u === "string" && u) { fileUrl = u; break; }
-      console.error(`RapidAPI resposta sem url q=${q}:`, JSON.stringify(info).slice(0, 500));
+    }
+    if (!fileUrl && authFail >= 2) {
+      return json(502, { error: "Sua chave do RapidAPI não tem assinatura de nenhum serviço de download do YouTube. Assine o plano gratuito do \"YouTube to Mp4/Mp3\" no RapidAPI." });
+    }
+    if (!fileUrl && quotaHit) {
+      return json(502, { error: "Sua cota do RapidAPI acabou. Aguarde a renovação do plano gratuito ou assine um plano maior no RapidAPI e tente de novo." });
     }
     if (!fileUrl) {
       return json(502, {
@@ -173,3 +183,55 @@ Deno.serve(async (req) => {
     return json(500, { error: (e as Error).message });
   }
 });
+
+type Primary = { status: "ok"; url: string; title?: string } | { status: "quota" | "auth" | "fail" };
+const HOST2 = "youtube-to-mp4-mp3.p.rapidapi.com";
+
+/** Procura, em qualquer formato de resposta, links de vídeo MP4 com a qualidade mais próxima da pedida. */
+function pickVideoUrl(data: unknown, wanted: number): string | undefined {
+  const found: { url: string; q: number; audio: boolean }[] = [];
+  const walk = (v: unknown, ctx: Record<string, unknown> | null) => {
+    if (typeof v === "string") {
+      if (/^https?:\/\//.test(v) && !/\.(jpg|jpeg|png|webp)(\?|$)/i.test(v) && !/i\.ytimg/.test(v)) {
+        const label = JSON.stringify(ctx ?? {}).toLowerCase();
+        if (/mp3|audio\/|"audio"/.test(label) && !/mp4|video/.test(label)) return;
+        const m = label.match(/(\d{3,4})p/);
+        found.push({ url: v, q: m ? Number(m[1]) : 0, audio: /hasaudio"?:\s*true|"audio":\s*true/.test(label) });
+      }
+      return;
+    }
+    if (Array.isArray(v)) { v.forEach((x) => walk(x, ctx)); return; }
+    if (v && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      for (const k of Object.keys(o)) walk(o[k], o);
+    }
+  };
+  walk(data, null);
+  if (!found.length) return undefined;
+  const score = (f: { q: number; audio: boolean }) => (f.q && f.q <= wanted ? 10000 - (wanted - f.q) : f.q ? 5000 - f.q : 1000) + (f.audio ? 1 : 0);
+  return found.sort((a, b) => score(b) - score(a))[0].url;
+}
+
+async function fetchFromYtMp4Mp3(key: string, videoId: string, watchUrl: string, wanted: string): Promise<Primary> {
+  const urls = [
+    `https://${HOST2}/api/video-info?url=${encodeURIComponent(watchUrl)}`,
+    `https://${HOST2}/api/video-info/${videoId}`,
+  ];
+  for (const u of urls) {
+    try {
+      const res = await fetch(u, { headers: { "x-rapidapi-key": key, "x-rapidapi-host": HOST2 } });
+      const txt = await res.text();
+      if (res.status === 401 || res.status === 403) { console.error(`YT Mp4/Mp3 [${res.status}]: ${txt.slice(0, 200)}`); return { status: "auth" }; }
+      if (res.status === 429) return { status: "quota" };
+      if (!res.ok) { console.error(`YT Mp4/Mp3 [${res.status}] ${u}: ${txt.slice(0, 300)}`); continue; }
+      const data = JSON.parse(txt);
+      const url = pickVideoUrl(data, Number(wanted));
+      if (url) {
+        const t = (data as Record<string, unknown>)?.title ?? ((data as Record<string, Record<string, unknown>>)?.data?.title);
+        return { status: "ok", url, title: typeof t === "string" ? t : undefined };
+      }
+      console.error("YT Mp4/Mp3 sem link:", txt.slice(0, 600));
+    } catch (e) { console.error("YT Mp4/Mp3 erro:", (e as Error).message); }
+  }
+  return { status: "fail" };
+}
