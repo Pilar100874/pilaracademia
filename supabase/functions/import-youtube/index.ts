@@ -71,7 +71,8 @@ Deno.serve(async (req) => {
     // 1) Pede o link direto do MP4; se o serviço falhar na resolução pedida, tenta resoluções menores
     const wanted = quality ?? "720";
     const order = ["1080", "720", "480", "360"];
-    const tries = order.slice(Math.max(0, order.indexOf(wanted)));
+    // No máximo uma tentativa extra, para não gastar a cota mensal do RapidAPI.
+    const tries = order.slice(Math.max(0, order.indexOf(wanted))).slice(0, 2);
     let info: Record<string, unknown> | null = null;
     let fileUrl: string | undefined;
     for (const q of tries) {
@@ -88,7 +89,7 @@ Deno.serve(async (req) => {
           return json(502, { error: "Chave do RapidAPI inválida ou sem assinatura do serviço de download do YouTube." });
         }
         if (apiRes.status === 429) {
-          return json(502, { error: "Limite do plano gratuito do RapidAPI atingido. Tente mais tarde." });
+          return json(502, { error: "Sua cota do RapidAPI acabou. Aguarde a renovação do plano gratuito ou assine um plano maior no RapidAPI e tente de novo." });
         }
         continue;
       }
