@@ -13,7 +13,7 @@ import {
 import { useExerciseLibrary, LibraryExercise } from '@/hooks/useExerciseLibrary';
 import { useExerciseCategories } from '@/hooks/useExerciseCategories';
 import { RapidApiSettingsCard } from '@/components/RapidApiSettingsCard';
-import { buildVideoImportRequest, type VideoImportSource } from '@/lib/videoImport';
+import { buildVideoImportRequest, type VideoImportSource, savePendingLinkImport, readPendingLinkImport, clearPendingLinkImport, PENDING_LINK_IMPORT_MAX_MS } from '@/lib/videoImport';
 import { VideoSegmentsDialog } from '@/components/VideoSegmentsDialog';
 import { Scissors, Youtube } from 'lucide-react';
 // useBodyAnalysisAutorun foi movido para <LibraryBackgroundRunner /> global.
@@ -170,6 +170,38 @@ export default function ExerciseLibraryPage() {
   const [importQuality, setImportQuality] = useState('720');
   const [igUrl, setIgUrl] = useState('');
   const [segmentsExerciseId, setSegmentsExerciseId] = useState<string | null>(null);
+  // Se a tela recarregar no meio de uma importação por link, o servidor continua
+  // trabalhando: retoma aqui, avisa e abre a marcação quando o vídeo chegar.
+  useEffect(() => {
+    if (!user) return;
+    const pending = readPendingLinkImport();
+    if (!pending) return;
+    toast.info('Sua importação continua em andamento. O vídeo aparecerá na biblioteca assim que chegar.', { duration: 8000 });
+    let stop = false;
+    const prefix = pending.source === 'youtube' ? 'youtube-' : 'instagram-';
+    const tick = async () => {
+      if (stop) return;
+      const { data } = await supabase.from('exercise_library').select('id, video_url, is_full_video')
+        .eq('user_id', user.id).gte('created_at', pending.startedAt).ilike('video_url', `%/${prefix}%`)
+        .order('created_at', { ascending: true }).limit(1);
+      const row = data?.[0];
+      if (row) {
+        clearPendingLinkImport();
+        await queryClient.invalidateQueries({ queryKey: ['exercise-library'] });
+        toast.success('Vídeo importado.');
+        if (pending.markExercises && !row.is_full_video) setSegmentsExerciseId(row.id);
+        return;
+      }
+      if (Date.now() - new Date(pending.startedAt).getTime() > PENDING_LINK_IMPORT_MAX_MS) {
+        clearPendingLinkImport();
+        toast.error('A importação não terminou. Tente importar o vídeo novamente.');
+        return;
+      }
+      setTimeout(tick, 4000);
+    };
+    void tick();
+    return () => { stop = true; };
+  }, [user, queryClient]);
   const [deviceSegmentQueue, setDeviceSegmentQueue] = useState<string[]>([]);
   useEffect(() => {
     const onReady = (event: Event) => {
@@ -903,6 +935,7 @@ export default function ExerciseLibraryPage() {
 
     setIgImporting(true);
     beginImport();
+    savePendingLinkImport({ startedAt: new Date().toISOString(), source: importSource, markExercises });
     setIgError(null);
     setIgPartialErrors([]);
     setIgResult(null);
@@ -1093,6 +1126,7 @@ export default function ExerciseLibraryPage() {
       toast.error(msg);
     } finally {
       clearInterval(progressTimer);
+      clearPendingLinkImport();
       setIgImporting(false);
       endImport();
       setTimeout(() => {
