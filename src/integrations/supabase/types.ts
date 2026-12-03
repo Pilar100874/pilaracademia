@@ -1348,6 +1348,7 @@ export type Database = {
           default_sets: number
           id: string
           image_urls: string[] | null
+          is_full_video: boolean
           is_gif: boolean
           is_global: boolean
           mobility_analysis: Json | null
@@ -1376,6 +1377,7 @@ export type Database = {
           default_sets?: number
           id?: string
           image_urls?: string[] | null
+          is_full_video?: boolean
           is_gif?: boolean
           is_global?: boolean
           mobility_analysis?: Json | null
@@ -1403,6 +1405,7 @@ export type Database = {
           default_sets?: number
           id?: string
           image_urls?: string[] | null
+          is_full_video?: boolean
           is_gif?: boolean
           is_global?: boolean
           mobility_analysis?: Json | null
