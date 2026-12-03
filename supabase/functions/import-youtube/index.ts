@@ -68,28 +68,39 @@ Deno.serve(async (req) => {
     const { data: roleRows } = await admin.from("user_roles").select("role").eq("user_id", userId);
     const isMaster = (roleRows ?? []).some((r: { role: string }) => r.role === "master_admin");
 
-    // 1) Pede o link direto do MP4
-    const apiUrl = `https://${HOST}/?url=${
-      encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)
-    }&farmat=${quality ?? "720"}`;
-    const apiRes = await fetch(apiUrl, {
-      headers: { "x-rapidapi-key": rapidKey, "x-rapidapi-host": HOST },
-    });
-    if (!apiRes.ok) {
-      const txt = await apiRes.text().catch(() => "");
-      console.error(`RapidAPI [${apiRes.status}]: ${txt}`);
-      const friendly = apiRes.status === 403 || apiRes.status === 401
-        ? "Chave do RapidAPI inválida ou sem assinatura do serviço de download do YouTube."
-        : apiRes.status === 429
-        ? "Limite do plano gratuito do RapidAPI atingido. Tente mais tarde."
-        : `Serviço do YouTube respondeu ${apiRes.status}.`;
-      return json(502, { error: friendly, details: txt.slice(0, 300) });
+    // 1) Pede o link direto do MP4; se o serviço falhar na resolução pedida, tenta resoluções menores
+    const wanted = quality ?? "720";
+    const order = ["1080", "720", "480", "360"];
+    const tries = order.slice(Math.max(0, order.indexOf(wanted)));
+    let info: Record<string, unknown> | null = null;
+    let fileUrl: string | undefined;
+    for (const q of tries) {
+      const apiUrl = `https://${HOST}/?url=${
+        encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)
+      }&farmat=${q}`;
+      const apiRes = await fetch(apiUrl, {
+        headers: { "x-rapidapi-key": rapidKey, "x-rapidapi-host": HOST },
+      });
+      if (!apiRes.ok) {
+        const txt = await apiRes.text().catch(() => "");
+        console.error(`RapidAPI [${apiRes.status}] q=${q}: ${txt}`);
+        if (apiRes.status === 403 || apiRes.status === 401) {
+          return json(502, { error: "Chave do RapidAPI inválida ou sem assinatura do serviço de download do YouTube." });
+        }
+        if (apiRes.status === 429) {
+          return json(502, { error: "Limite do plano gratuito do RapidAPI atingido. Tente mais tarde." });
+        }
+        continue;
+      }
+      info = await apiRes.json().catch(() => null) as Record<string, unknown> | null;
+      const u = info?.url ?? info?.link ?? info?.download_url;
+      if (typeof u === "string" && u) { fileUrl = u; break; }
+      console.error(`RapidAPI resposta sem url q=${q}:`, JSON.stringify(info).slice(0, 500));
     }
-    const info = await apiRes.json().catch(() => null) as Record<string, unknown> | null;
-    const fileUrl = (info?.url ?? info?.link ?? info?.download_url) as string | undefined;
-    if (!fileUrl || typeof fileUrl !== "string") {
-      console.error("RapidAPI resposta sem url:", JSON.stringify(info).slice(0, 500));
-      return json(502, { error: "Não foi possível obter o vídeo. Verifique se ele é público." });
+    if (!fileUrl) {
+      return json(502, {
+        error: "O serviço de download não conseguiu obter este vídeo. Ele pode ser privado, com restrição de idade, ao vivo ou bloqueado. Tente outro vídeo ou tente novamente em alguns minutos.",
+      });
     }
     const title = (typeof info?.title === "string" && info.title) || `YouTube ${videoId}`;
 
